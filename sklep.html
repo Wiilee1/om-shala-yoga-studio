@@ -129,56 +129,29 @@
     window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
   </script>
   <script defer src="/_vercel/insights/script.js"></script>
+<link rel="stylesheet" href="/assets/css/navigation.css"><script defer src="/assets/js/navigation.js"></script>
 </head>
 <body class="bg-background font-body-md text-on-surface antialiased min-h-screen flex flex-col selection:bg-primary selection:text-white">
 
   <!-- =======================================================================
        HEADER (Spójny z index.html + Koszyk)
        ======================================================================= -->
-  <header class="fixed top-0 w-full z-50 bg-[#effcf9]/90 backdrop-blur-md border-b border-outline-variant/15 transition-all duration-300">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
-      
-      <a href="index.html" class="flex items-center gap-2.5 group shrink-0">
-        <img src="assets/images/om-shala-mandala-perfect.png" alt="Om Shala Joga Logo" class="h-8 w-8 object-contain group-hover:rotate-45 transition-transform duration-500"/>
-        <div class="flex flex-col">
-          <span class="font-serif text-base tracking-[0.14em] text-[#004541] font-normal uppercase leading-tight">Om Shala</span>
-          <span class="text-[8.5px] tracking-[0.22em] text-[#7e5713] uppercase font-sans">Studio Jogi • Jawor</span>
-        </div>
-      </a>
-
-      <nav class="hidden xl:flex items-center gap-6 text-[11px] tracking-[0.16em] uppercase font-sans font-medium text-[#273331]/80">
-        <a href="index.html#o-studiu" class="hover:text-[#004541] transition-colors py-1">O nas</a>
-        <a href="index.html#harmonogram" class="hover:text-[#004541] transition-colors py-1">Harmonogram</a>
-        <a href="index.html#nauczyciele" class="hover:text-[#004541] transition-colors py-1">Prowadzący</a>
-        <a href="index.html#cennik" class="hover:text-[#004541] transition-colors py-1">Cennik</a>
-        <a href="sklep.html" class="text-[#004541] font-semibold border-b-2 border-[#004541] py-1">Sklep</a>
-        <a href="index.html#kontakt" class="hover:text-[#004541] transition-colors py-1">Kontakt</a>
-      </nav>
-
-      <div class="flex items-center gap-2.5 shrink-0">
-        <button id="cart-open-btn" type="button"
-           class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#004541] text-white hover:bg-[#115e59] transition-all text-[11px] tracking-[0.12em] uppercase font-sans font-medium shadow-xs cursor-pointer">
-          <span class="material-symbols-outlined text-[16px]">shopping_bag</span>
-          <span>Zamówienie</span>
-          <span id="cart-badge" class="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#e0b084] text-[#004541] text-[10px] font-bold">0</span>
-        </button>
-
-        <button id="mobile-menu-btn" type="button" aria-label="Otwórz menu" class="xl:hidden p-1.5 rounded-lg text-[#004541] hover:bg-surface-container transition-colors focus:outline-none">
-          <span class="material-symbols-outlined text-[24px]" id="hamburger-icon">menu</span>
-        </button>
-      </div>
-    </div>
-
-    <div id="mobile-menu" class="hidden xl:hidden px-6 pt-3 pb-6 bg-[#effcf9]/95 backdrop-blur-md border-b border-outline-variant/30 space-y-3 shadow-lg">
-      <div class="flex flex-col space-y-2 pt-1 text-sm tracking-wider uppercase font-medium">
-        <a href="index.html" class="mobile-nav-link text-on-surface py-2 border-b border-outline-variant/10">Strona główna</a>
-        <a href="index.html#harmonogram" class="mobile-nav-link text-on-surface py-2 border-b border-outline-variant/10">Harmonogram</a>
-        <a href="index.html#cennik" class="mobile-nav-link text-on-surface py-2 border-b border-outline-variant/10">Cennik zajęć</a>
-        <a href="sklep.html" class="mobile-nav-link text-primary font-semibold py-2 border-b border-outline-variant/10">Sklep Om Shala</a>
-        <a href="index.html#kontakt" class="mobile-nav-link text-on-surface py-2 border-b border-outline-variant/10">Kontakt</a>
-      </div>
-    </div>
-  </header>
+  <header class="om-head" id="main-nav">
+ <div class="om-wrap">
+  <a class="om-logo" href="/"><img src="/assets/images/om-shala-mandala-perfect.webp" alt=""><span>Om Shala<small>Studio Jogi • Jawor</small></span></a>
+  <nav class="om-nav" aria-label="Menu główne" id="om-menu">
+    <details><summary>O studiu</summary><div><a href="/#o-studiu">O nas</a><a href="/#nauczyciele">Prowadzący</a><a href="/#regulamin">Zasady</a></div></details>
+    <a href="/#o-studiu" class="om-small">O nas</a><a href="/#nauczyciele" class="om-small">Prowadzący</a><a href="/#regulamin" class="om-small">Zasady</a>
+    <a href="/#dlaczego-joga">Zajęcia</a><a href="/#harmonogram">Harmonogram</a><a href="/#cennik">Cennik</a><a href="/wynajem-sali/">Wynajem sali</a><a href="/sklep.html" aria-current="page">Sklep</a><a href="/#kontakt">Kontakt</a>
+    <a class="om-small" href="https://www.facebook.com/omshalajoga/" target="_blank" rel="noopener noreferrer">Facebook</a><a class="om-small" href="https://www.instagram.com/omshalajoga/" target="_blank" rel="noopener noreferrer">Instagram</a>
+  </nav>
+  <div class="om-actions"><button class="om-link" id="cart-open-btn" aria-label="Otwórz zamówienie" type="button"><span>Zamówienie</span><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M4 8h16l1 13H3L4 8zm4 1V6a4 4 0 0 1 8 0v3"/></svg><span id="cart-badge">0</span></button>
+    <a class="om-social" href="https://www.facebook.com/omshalajoga/" aria-label="Facebook Om Shala Joga" target="_blank" rel="noopener noreferrer"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 23V13h3.5l.6-4H14V6.6c0-1.2.3-2.1 2.1-2.1H18V1.2C17.3 1.1 16.3 1 15 1c-3.1 0-5.3 1.9-5.3 5.4V9H6v4h3.7v10z"/></svg></a>
+    <a class="om-social" href="https://www.instagram.com/omshalajoga/" aria-label="Instagram Om Shala Joga" target="_blank" rel="noopener noreferrer"><svg aria-hidden="true" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="6"/><circle cx="12" cy="12" r="4.5"/></g><circle cx="18" cy="6" r="1.3"/></svg></a>
+    <button class="om-toggle" aria-label="Otwórz menu" type="button" aria-expanded="false" aria-controls="om-menu">☰</button>
+  </div>
+ </div>
+</header>
 
   <main class="w-full bg-background flex-1 pt-24 pb-16">
 
@@ -474,6 +447,7 @@
           Tel / WhatsApp: <a href="tel:+48512748316" class="text-primary font-semibold hover:underline">+48 512 748 316</a>
         </p>
         <div class="pt-2">
+          <a href="https://www.facebook.com/omshalajoga/" class="block mb-3 text-xs font-semibold text-primary hover:underline" target="_blank" rel="noopener noreferrer">Facebook · Om Shala Joga ↗</a>
           <a href="https://www.instagram.com/omshalajoga/" target="_blank" rel="noopener noreferrer"
              class="inline-flex items-center gap-2 text-xs font-semibold text-primary hover:text-secondary transition-colors">
             <span class="material-symbols-outlined text-[18px]">photo_camera</span>
@@ -1239,17 +1213,6 @@
       toast.classList.remove("opacity-0");
       if (toastTimer) clearTimeout(toastTimer);
       toastTimer = setTimeout(() => toast.classList.add("opacity-0"), 2400);
-    }
-
-    const mobileBtn = document.getElementById("mobile-menu-btn");
-    const mobileMenu = document.getElementById("mobile-menu");
-    const hamburgerIcon = document.getElementById("hamburger-icon");
-    if (mobileBtn && mobileMenu) {
-      mobileBtn.addEventListener("click", () => {
-        const isHidden = mobileMenu.classList.contains("hidden");
-        mobileMenu.classList.toggle("hidden");
-        hamburgerIcon.textContent = isHidden ? "close" : "menu";
-      });
     }
 
     renderCategories();

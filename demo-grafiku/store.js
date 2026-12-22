@@ -1,0 +1,977 @@
+// Local, disposable copy of the booking engine. No server, accounts or message delivery.
+const key = "omshala.demo.calendar.v2";
+export function resetDemo() {
+  localStorage.removeItem(key);
+  location.reload();
+}
+export async function openDemo() {
+  const live = false,
+    pilot = false,
+    emailEnabled = false,
+    ownerEmail = "studio@example.org";
+  const origin = location.origin + "/demo-grafiku";
+  const SQL = await initSqlJs({
+    locateFile: (file) => "/demo-grafiku/lib/" + file,
+  });
+  let saved = localStorage.getItem(key);
+  const db = new SQL.Database(
+    saved ? Uint8Array.from(atob(saved), (c) => c.charCodeAt(0)) : undefined,
+  );
+  function save() {
+    const bytes = db.export();
+    db.run("PRAGMA foreign_keys=ON");
+    let data = "";
+    for (let i = 0; i < bytes.length; i += 16384)
+      data += String.fromCharCode(...bytes.subarray(i, i + 16384));
+    const next = btoa(data);
+    localStorage.setItem(key, next);
+    saved = next;
+  }
+  function query(sql, ...args) {
+    const stmt = db.prepare(sql);
+    try {
+      stmt.bind(args);
+      const result = [];
+      while (stmt.step()) result.push(stmt.getAsObject());
+      return result;
+    } finally {
+      stmt.free();
+    }
+  }
+  const one = (...args) => query(...args)[0];
+  function run(sql, ...args) {
+    db.run(sql, args);
+    return { changes: db.getRowsModified() };
+  }
+  const token = () => crypto.randomUUID().replaceAll("-", "");
+  const randomInt = (min, max) => min + Math.floor(Math.random() * (max - min));
+  function notifyOwner(event, rows) {
+    if (!ownerEmail || live) return;
+    const details = rows
+      .map((c) => {
+        const slot = get(c.id);
+        return (
+          label(slot) +
+          " · zajęte maty " +
+          (slot.cap - slot.free) +
+          "/" +
+          slot.cap
+        );
+      })
+      .join("\n");
+    sms(ownerEmail, "[TEST] Om Shala · " + event + "\n" + details, "email");
+  }
+  db.exec(`PRAGMA foreign_keys=ON;
+CREATE TABLE IF NOT EXISTS staff(login TEXT PRIMARY KEY,hash TEXT,teacher TEXT);
+CREATE TABLE IF NOT EXISTS classes(id INTEGER PRIMARY KEY,series TEXT,title TEXT,start TEXT,minutes INTEGER,teacher TEXT,cap INTEGER,off INTEGER DEFAULT 0);
+CREATE UNIQUE INDEX IF NOT EXISTS slot ON classes(start) WHERE off=0;
+CREATE TABLE IF NOT EXISTS clients(phone TEXT PRIMARY KEY,name TEXT);
+CREATE TABLE IF NOT EXISTS bookings(id INTEGER PRIMARY KEY,cid INTEGER REFERENCES classes,phone TEXT REFERENCES clients,secret TEXT,cancelled INTEGER DEFAULT 0,reminded INTEGER DEFAULT 0);
+CREATE UNIQUE INDEX IF NOT EXISTS reserved ON bookings(cid,phone) WHERE cancelled=0;
+CREATE TABLE IF NOT EXISTS preferences(id INTEGER PRIMARY KEY,confirmation INTEGER,reminder INTEGER,hours INTEGER,changes INTEGER,cancellation INTEGER);
+INSERT OR IGNORE INTO preferences VALUES(1,1,1,24,1,1);
+CREATE TABLE IF NOT EXISTS sms(id INTEGER PRIMARY KEY,phone TEXT,body TEXT,state TEXT,created TEXT DEFAULT CURRENT_TIMESTAMP);`);
+  function tx(fn) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const result = fn();
+      db.exec("COMMIT");
+      return result;
+    } catch (e) {
+      db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+  function check(ok, msg = "Sprawdź dane formularza.") {
+    if (!ok) throw new Error(msg, { cause: 400 });
+  }
+  function str(v, max = 48) {
+    check(
+      typeof v === "string" &&
+        v.trim() &&
+        v.length <= max &&
+        !/[\x00-\x1f]/.test(v),
+    );
+    return v.trim();
+  }
+  function num(v, max) {
+    check(Number.isInteger(v) && v >= 1 && v <= max);
+    return v;
+  }
+  const pad = (n) => String(n).padStart(2, "0"),
+    day = (d) =>
+      [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join("-");
+  function add(s, n) {
+    const d = new Date(s + "T12:00");
+    d.setDate(d.getDate() + n);
+    return day(d);
+  }
+  const today = () => day(new Date()),
+    label = (c) =>
+      c.start.replace("T", " ") + " · " + c.title + " · " + c.teacher;
+  function dates(start, end) {
+    check(
+      /^\d{4}-\d\d-\d\d$/.test(start) &&
+        add(start, 0) === start &&
+        end >= start &&
+        end <= add(start, 364) &&
+        add(end, 0) === end,
+    );
+    const list = [];
+    for (let d = start; d <= end; d = add(d, 7)) list.push(d);
+    return list;
+  }
+  function create(p) {
+    const series = token(),
+      title = str(p.title),
+      teacher = str(p.teacher),
+      cap = num(p.cap ?? 6, 100),
+      minutes = num(p.minutes, 240);
+    check(/^\d\d:\d\d$/.test(p.time));
+    for (const date of dates(p.date, p.end || p.date)) {
+      const start = date + "T" + p.time,
+        t = new Date(start);
+      check(
+        +t > Date.now() &&
+          day(t) === date &&
+          pad(t.getHours()) + ":" + pad(t.getMinutes()) === p.time,
+        "Wybierz przyszły termin.",
+      );
+      const end = +t + minutes * 60000;
+      check(
+        !query(
+          "SELECT start,minutes FROM classes WHERE off=0 AND start>=? AND start<?",
+          add(date, -1),
+          add(date, 2),
+        ).some(
+          (c) =>
+            +new Date(c.start) < end &&
+            +new Date(c.start) + c.minutes * 60000 > +t,
+        ),
+        "Sala jest zajęta w dniu " + date + ". Nie dodano żadnego terminu.",
+      );
+      run(
+        "INSERT INTO classes(series,title,start,minutes,teacher,cap) VALUES(?,?,?,?,?,?)",
+        series,
+        title,
+        start,
+        minutes,
+        teacher,
+        cap,
+      );
+    }
+  }
+  if (!one("SELECT login FROM staff"))
+    tx(() => {
+      const list = [
+        ["studio", null],
+        ["kaja", "Kaja"],
+        ["rafal", "Rafał"],
+      ];
+
+      for (const [login, t] of list)
+        run("INSERT INTO staff VALUES(?,?,?)", login, "", t);
+      if (!live)
+        for (const [dow, ...times] of [
+          [2, "17:00", "19:00"],
+          [3, "08:30", "10:30", "18:15"],
+          [4, "06:00", "08:30", "17:00", "19:00"],
+          [5, "18:00"],
+        ]) {
+          for (const time of times) {
+            let date = add(today(), (dow - new Date().getDay() + 7) % 7);
+            if (+new Date(date + "T" + time) <= Date.now()) date = add(date, 7);
+            const r = time.startsWith("18");
+            create({
+              date,
+              time,
+              end: add(date, 77),
+              minutes: 90,
+              title: r ? "Joga z Rafałem" : "Hatha Joga",
+              teacher: r ? "Rafał" : "Kaja",
+            });
+          }
+        }
+    });
+  const select =
+    "SELECT c.*,cap-(SELECT count(*) FROM bookings b WHERE cid=c.id AND cancelled=0) free FROM classes c ";
+  function get(id) {
+    const c = one(select + "WHERE c.id=?", num(id, 1e9));
+    check(c, "Brak zajęć.");
+    return c;
+  }
+  const future = (c) => !c.off && +new Date(c.start) > Date.now();
+  function quote(p) {
+    const c = get(p.id);
+    check(future(c), "Termin jest już niedostępny.");
+    return dates(c.start.slice(0, 10), p.end || c.start.slice(0, 10)).map(
+      (date) => {
+        const start = date + c.start.slice(10);
+        const row = one(select + "WHERE series=? AND start=?", c.series, start);
+        return row && !row.off ? row : { start, free: 0, off: 1 };
+      },
+    );
+  }
+  const preferences = () => one("SELECT * FROM preferences WHERE id=1");
+  const plain = (s) =>
+    s
+      .toLowerCase()
+      .replaceAll("ł", "l")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+  // Migracja istniejącej bazy. Zachowujemy liczniki po usunięciu treści wiadomości.
+  function ascii(body) {
+    return body
+      .replaceAll("•", "-")
+      .replaceAll("·", "-")
+      .replaceAll("Ł", "L")
+      .replaceAll("ł", "l")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+  }
+  function segments(text) {
+    const unicode = /[^a-zA-Z0-9 !"#$%&'()*+,./:;<=>?@_\n\r^{}\\[\]~|€-]/.test(
+      text,
+    );
+    const widths = Array.from(text, (c) =>
+      unicode ? c.length : /[\^{}\\[\]~|€]/.test(c) ? 2 : 1,
+    );
+    if (widths.reduce((a, b) => a + b, 0) <= (unicode ? 70 : 160)) return 1;
+    let count = 1,
+      size = 0;
+    for (const w of widths) {
+      if (size + w > (unicode ? 67 : 153)) {
+        count++;
+        size = 0;
+      }
+      size += w;
+    }
+    return count;
+  }
+  const config = () => one("SELECT rate,budget FROM delivery WHERE id=1");
+  const localStamp = (s) => {
+    const d = new Date(s + "Z");
+    return day(d) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  };
+  tx(() => {
+    db.exec(`CREATE TABLE IF NOT EXISTS delivery(id INTEGER PRIMARY KEY, rate INTEGER,budget INTEGER);
+ INSERT OR IGNORE INTO delivery VALUES(1,21,0);
+ CREATE TABLE IF NOT EXISTS alerts(person TEXT PRIMARY KEY,channel TEXT);
+ CREATE TABLE IF NOT EXISTS addresses(person TEXT PRIMARY KEY,email TEXT,phone TEXT);
+ CREATE TABLE IF NOT EXISTS templates(id INTEGER PRIMARY KEY,name TEXT,channel TEXT,body TEXT);
+ CREATE TABLE IF NOT EXISTS campaigns(stamp TEXT PRIMARY KEY,created INTEGER);
+ CREATE TABLE IF NOT EXISTS arrivals(client TEXT PRIMARY KEY,month TEXT);`);
+    if (
+      !one(
+        "SELECT 1 FROM pragma_table_info('bookings') WHERE name='attendance'",
+      )
+    ) {
+      db.exec(`ALTER TABLE bookings ADD COLUMN attendance TEXT NOT NULL DEFAULT 'unset';
+ ALTER TABLE sms ADD COLUMN channel TEXT DEFAULT 'sms';
+ ALTER TABLE sms ADD COLUMN parts INTEGER DEFAULT 0;
+ ALTER TABLE sms ADD COLUMN cost INTEGER DEFAULT 0;
+ ALTER TABLE sms ADD COLUMN period TEXT;
+ CREATE INDEX sms_period ON sms(period);
+ CREATE INDEX booking_class ON bookings(cid);
+ CREATE INDEX class_dates ON classes(start);`);
+      for (const m of query("SELECT * FROM sms")) {
+        const parts = segments(m.body);
+        run(
+          "UPDATE sms SET parts=?,cost=?,period=? WHERE id=?",
+          parts,
+          parts * 21,
+          localStamp(m.created).slice(0, 7),
+          m.id,
+        );
+      }
+      run(
+        "INSERT INTO templates(name,channel,body) VALUES(?,?,?)",
+        "Informacja dla grupy",
+        "sms",
+        "Om Shala: {zajecia}, {data} o {godzina}. Prowadzi {prowadzacy}. Do zobaczenia!",
+      );
+      run(
+        "INSERT INTO templates(name,channel,body) VALUES(?,?,?)",
+        "Przypomnienie o zajęciach",
+        "email",
+        "Dzień dobry! Przypominamy o zajęciach {zajecia} w dniu {data} o {godzina}. Prowadzi {prowadzacy}. Do zobaczenia w Om Shala!",
+      );
+    }
+  });
+
+  db.run("CREATE TABLE IF NOT EXISTS my_bookings(secret TEXT PRIMARY KEY)");
+  if (!saved)
+    tx(() => {
+      [
+        "Test lokalny",
+        "Anna Brzoza",
+        "Jan Klon",
+        "Marta Sosna",
+        "Julia Buk",
+        "Piotr Dąb",
+        "Ewa Lipa",
+      ].forEach((name, i) => {
+        const phone = String(i).padStart(9, "0");
+        run("INSERT INTO clients VALUES(?,?)", phone, name);
+        run("INSERT INTO arrivals VALUES(?,?)", phone, today().slice(0, 7));
+      });
+      for (let i = -6; i <= 7; i++) {
+        const date = add(today(), i);
+        if (!one("SELECT id FROM classes WHERE start LIKE ?", date + "%"))
+          run(
+            "INSERT INTO classes(series,title,start,minutes,teacher,cap) VALUES(?,?,?,?,?,?)",
+            token(),
+            "Joga łagodna",
+            date + "T17:00",
+            75,
+            "Kaja",
+            10,
+          );
+      }
+      for (const c of query("SELECT * FROM classes ORDER BY start")) {
+        for (let j = 0; j < 2 + (c.id % 4); j++)
+          run(
+            "INSERT INTO bookings(cid,phone,secret,attendance) VALUES(?,?,?,?)",
+            c.id,
+            String(
+              c.start < today() && j === 0 ? 0 : 1 + ((c.id + j) % 6),
+            ).padStart(9, "0"),
+            token(),
+            c.start < today() ? (j === 3 ? "no" : "yes") : "unset",
+          );
+      }
+    });
+  function usage(month) {
+    return one(
+      "SELECT count(*) messages,coalesce(sum(parts),0) parts,coalesce(sum(cost),0) cost FROM sms WHERE period=? AND channel='sms' AND state NOT IN ('blocked','failed','expired')",
+      month,
+    );
+  }
+  function sms(phone, body, channel = "sms") {
+    const period = today().slice(0, 7),
+      { rate, budget } = config();
+    if (channel === "sms") body = ascii(body);
+    const parts = channel === "sms" ? segments(body) : 0,
+      cost = parts * rate;
+    const blocked = cost && budget && usage(period).cost + cost > budget;
+    if (blocked && body.startsWith("Om Shala - Kod rezerwacji:"))
+      check(false, "Wyczerpano limit SMS. Skontaktuj się ze studiem.");
+    run(
+      "INSERT INTO sms(phone,body,state,parts,cost,period,channel) VALUES(?,?,?,?,?,?,?)",
+      phone,
+      body,
+      blocked ? "blocked" : live ? "pending" : "demo",
+      parts,
+      cost,
+      period,
+      channel,
+    );
+  }
+  function report(month) {
+    check(/^\d{4}-(0[1-9]|1[012])$/.test(month));
+    const rows = query(
+      select + "WHERE start>=? AND start<? ORDER BY start",
+      month + "-01",
+      month + "-32",
+    );
+    const ended = rows.filter(
+      (c) => !c.off && +new Date(c.start) + c.minutes * 60000 <= Date.now(),
+    );
+    const sum = (arr, key) => arr.reduce((s, c) => s + c[key], 0);
+    const stats = one(
+      `SELECT count(*) FILTER(WHERE cancelled=1) cancelled,count(*) FILTER(WHERE cancelled=0) booked,
+ count(*) FILTER(WHERE cancelled=0 AND attendance='yes') present,count(*) FILTER(WHERE cancelled=0 AND attendance='no') absent,
+ count(*) FILTER(WHERE cancelled=0 AND attendance='unset' AND c.start<?) missing
+ FROM bookings b JOIN classes c ON c.id=b.cid WHERE c.start LIKE ?`,
+      today() + "T99",
+      month + "%",
+    );
+    const capacity = sum(ended, "cap"),
+      taken = capacity - sum(ended, "free");
+    const groups = Object.create(null);
+    for (const c of ended) {
+      const g = (groups[c.teacher] ??= { n: 0, cap: 0, taken: 0 });
+      g.n++;
+      g.cap += c.cap;
+      g.taken += c.cap - c.free;
+    }
+    return {
+      ...stats,
+      capacity,
+      taken,
+      groups,
+      ended: ended.length,
+      scheduled: rows.filter((c) => !c.off).length,
+      off: rows.filter((c) => c.off).length,
+      clients: one("SELECT count(*) n FROM arrivals WHERE month=?", month).n,
+      usage: usage(month),
+      errors: one(
+        "SELECT count(*) n FROM sms WHERE period=? AND state IN ('failed','unknown','expired','blocked')",
+        month,
+      ).n,
+    };
+  }
+  function addressList() {
+    return [
+      ...query(
+        "SELECT 'c:'||c.phone person,name,c.phone,coalesce(a.email,'') email FROM clients c LEFT JOIN addresses a ON a.person='c:'||c.phone ORDER BY name",
+      ),
+      ...query(
+        "SELECT 's:'||s.login person,teacher name,coalesce((SELECT channel FROM alerts WHERE person='s:'||s.login),'') alert,coalesce(phone,'') phone,coalesce(email,'') email FROM staff s LEFT JOIN addresses a ON a.person='s:'||s.login WHERE teacher IS NOT NULL",
+      ),
+    ];
+  }
+  function alertTeacher(c, action) {
+    const rows = query(
+      "SELECT DISTINCT a.phone,a.email,x.channel FROM staff s JOIN addresses a ON a.person='s:'||s.login JOIN alerts x ON x.person=a.person WHERE s.teacher=?",
+      c.teacher,
+    );
+    for (const x of rows) {
+      if (x.channel === "email" && live && !emailEnabled) continue;
+      const slot = get(c.id);
+      sms(
+        x.channel === "sms" ? x.phone : x.email,
+        "Om Shala - " +
+          action +
+          ": " +
+          label(c) +
+          " (" +
+          (slot.cap - slot.free) +
+          "/" +
+          slot.cap +
+          ")",
+        x.channel,
+      );
+    }
+  }
+  function messageText(body) {
+    check(
+      typeof body === "string" &&
+        body.trim() &&
+        body.length <= 1000 &&
+        !/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(body),
+    );
+    return body.trim().replaceAll("\r\n", "\n");
+  }
+  function messagePlan(p) {
+    const channel = p.channel;
+    check(channel === "sms" || channel === "email");
+    check(
+      channel === "sms" || !live || emailEnabled,
+      "Brak konfiguracji e-mail.",
+    );
+    const c = p.id ? get(p.id) : null;
+    let contacts = addressList();
+    if (c) {
+      check(!c.off, "Zajęcia odwołane.");
+      const enrolled = new Set(
+        query(
+          "SELECT phone FROM bookings WHERE cid=? AND cancelled=0",
+          c.id,
+        ).map((b) => b.phone),
+      );
+      contacts = contacts.filter(
+        (x) => x.person.startsWith("c:") && enrolled.has(x.phone),
+      );
+    } else contacts = contacts.filter((x) => x.person === p.person);
+    const recipients = [
+      ...new Set(
+        contacts
+          .map((x) => (channel === "sms" ? x.phone : x.email))
+          .filter(Boolean),
+      ),
+    ].sort();
+    const tags = c
+      ? {
+          data: c.start.slice(0, 10),
+          godzina: c.start.slice(11),
+          zajecia: c.title,
+          prowadzacy: c.teacher,
+        }
+      : {};
+    let body = messageText(p.body).replace(
+      /\{(data|godzina|zajecia|prowadzacy)\}/g,
+      (_, k) => {
+        check(c, "Do pól zajęć wybierz grupę.");
+        return tags[k];
+      },
+    );
+    if (channel === "sms") body = ascii(body);
+    const parts = channel === "sms" ? segments(body) : 0;
+    check(parts <= 10, "Skróć SMS do 10 części.");
+    const { rate, budget } = config(),
+      cost = parts * rate * recipients.length;
+    const over = Boolean(
+      cost && budget && usage(today().slice(0, 7)).cost + cost > budget,
+    );
+    const stamp = JSON.stringify([
+      p.nonce,
+      body,
+      channel,
+      recipients,
+      c?.id,
+      cost,
+    ]);
+    return {
+      recipients,
+      preview: {
+        body,
+        count: recipients.length,
+        skipped: contacts.length - recipients.length,
+        parts,
+        cost,
+        over,
+        stamp,
+      },
+    };
+  }
+  function communication(a, p) {
+    if (a === "report") return report(p.month);
+    if (a === "inbox")
+      return {
+        ownerSimulation: !!ownerEmail,
+        contacts: addressList(),
+        templates: query("SELECT * FROM templates ORDER BY name"),
+        settings: config(),
+        usage: usage(today().slice(0, 7)),
+        emailEnabled: !live || emailEnabled,
+        log: query(
+          "SELECT * FROM sms WHERE body<>'' ORDER BY id DESC LIMIT 100",
+        ).map((m) => ({
+          ...m,
+          created: localStamp(m.created),
+          phone:
+            m.channel === "sms"
+              ? "••• " + m.phone.slice(-3)
+              : "•••@" + m.phone.split("@").at(-1),
+          body: m.body
+            .replace(/#[A-Za-z0-9_-]+/g, "#…")
+            .replace(/kod rezerwacji: [0-9]+/i, "kod rezerwacji: …"),
+        })),
+      };
+    if (a === "address") {
+      const person = addressList().find((c) => c.person === p.person);
+      check(person);
+      const email = p.email.trim().toLowerCase();
+      if (person.person.startsWith("s:")) {
+        run("DELETE FROM alerts WHERE person=?", p.person);
+        if (p.alert) {
+          check(
+            (p.alert === "sms" && p.phone) ||
+              (p.alert === "email" && email && (!live || emailEnabled)),
+            "Uzupełnij dane kontaktowe i sprawdź konfigurację kanału.",
+          );
+          run("INSERT INTO alerts VALUES(?,?)", p.person, p.alert);
+        }
+      }
+      check(
+        !email ||
+          (/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email) &&
+            email.length <= 150),
+        "Niepoprawny e-mail.",
+      );
+      run(
+        "INSERT OR REPLACE INTO addresses VALUES(?,?,?)",
+        p.person,
+        email,
+        person.person.startsWith("s:") && p.phone ? phoneOf(p) : "",
+      );
+      return {};
+    }
+    if (a === "budget") {
+      check(
+        Number.isInteger(p.budget) && p.budget >= 0 && p.budget <= 10000000,
+      );
+      run("UPDATE delivery SET rate=?,budget=?", num(p.rate, 10000), p.budget);
+      return {};
+    }
+    if (a === "template") {
+      check(["sms", "email"].includes(p.channel));
+      const args = [str(p.name), p.channel, messageText(p.body)];
+      if (p.id)
+        run(
+          "UPDATE templates SET name=?,channel=?,body=? WHERE id=?",
+          ...args,
+          num(p.id, 1e9),
+        );
+      else
+        run("INSERT INTO templates(name,channel,body) VALUES(?,?,?)", ...args);
+      return {};
+    }
+    if (a === "preview" || a === "dispatch") {
+      str(p.nonce);
+      const { recipients, preview } = messagePlan(p);
+      if (a === "preview") return preview;
+      check(
+        p.stamp === preview.stamp && recipients.length && !preview.over,
+        "Dane lub budżet uległy zmianie. Sprawdź podgląd ponownie.",
+      );
+      check(
+        !one("SELECT stamp FROM campaigns WHERE stamp=?", preview.stamp),
+        "Wiadomość została już przyjęta.",
+      );
+      run("INSERT INTO campaigns VALUES(?,?)", preview.stamp, Date.now());
+      for (const to of recipients) sms(to, preview.body, p.channel);
+      return { count: recipients.length };
+    }
+    check(false);
+  }
+  const sessions = new Map(),
+    codes = new Map(),
+    limits = new Map();
+  function limit(key, n, ms = 60000) {
+    let item = limits.get(key);
+    if (!item || item.until < Date.now())
+      limits.set(key, (item = { count: 0, until: Date.now() + ms }));
+    check(++item.count <= n, "Za dużo prób. Spróbuj później.");
+  }
+  const phoneOf = (p) => {
+    const phone = str(p.phone)
+      .replace(/[ -]/g, "")
+      .replace(/^(\+?48)(?=\d{9}$)/, "");
+    check(/^\d{9}$/.test(phone), "Podaj polski numer telefonu.");
+    return phone;
+  };
+  function cancel(b) {
+    check(!b.cancelled && future(b), "Rezerwacja już nieaktywna.");
+    run("UPDATE bookings SET cancelled=1 WHERE id=?", b.bid);
+    notifyOwner("Anulowanie zapisu", [b]);
+    alertTeacher(b, "Wypisano osobe");
+    if (preferences().cancellation)
+      sms(b.phone, "Om Shala • Anulowano: " + label(b));
+  }
+  const joined =
+    "SELECT b.id bid,b.phone,b.cancelled,c.* FROM bookings b JOIN classes c ON c.id=b.cid ";
+
+  function handle(a, p) {
+    const user = { login: "studio", teacher: null };
+    if (a === "schedule")
+      return {
+        today: today(),
+        demo: !live,
+        rows: query(select + "WHERE off=0 AND start>=? ORDER BY start", today())
+          .filter(future)
+          .map(({ series, ...c }) => c),
+      };
+    if (a === "quote") return quote(p).map(({ series, ...c }) => c);
+    if (a === "code" || a === "book") {
+      const rows = quote(p),
+        phone = phoneOf(p),
+        name = str(p.name);
+      check(
+        rows.every((c) => c.free > 0),
+        "Brak miejsc lub zajęć. Skróć serię albo wybierz inny termin.",
+      );
+      const stamp = JSON.stringify([
+        name,
+        phone,
+        rows.map(({ free, ...c }) => c),
+      ]);
+      if (a === "code") {
+        limit("code" + phone, 4, 600000);
+        limit("all", 30, 600000);
+        const code = String(randomInt(100000, 1000000));
+        sms(phone, "Om Shala • Kod rezerwacji: " + code + ". Ważny 5 minut.");
+        codes.set(phone, { code, stamp, until: Date.now() + 300000, tries: 0 });
+        return live ? {} : { code };
+      }
+      if (!user || !p.manual) {
+        const entry = codes.get(phone);
+        check(
+          entry &&
+            entry.until > Date.now() &&
+            ++entry.tries <= 5 &&
+            entry.stamp === stamp &&
+            entry.code === p.code,
+          "Błędny kod, zmiana danych lub upłynął czas. Pobierz kod ponownie.",
+        );
+        codes.delete(phone);
+      }
+      check(
+        rows.every(
+          (c) => !user?.teacher || !p.manual || c.teacher === user.teacher,
+        ),
+      );
+      check(
+        !rows.some((c) =>
+          one(
+            "SELECT id FROM bookings WHERE phone=? AND cid=? AND cancelled=0",
+            phone,
+            c.id,
+          ),
+        ),
+        "Ten numer ma już zapis na wybrany termin. Nie dodano nowych zapisów.",
+      );
+      const secret = token(),
+        url = origin + "/#zapisy";
+      if (!p.manual) run("INSERT INTO my_bookings VALUES(?)", secret);
+      if (run("INSERT OR IGNORE INTO clients VALUES(?,?)", phone, name).changes)
+        run(
+          "INSERT OR IGNORE INTO arrivals VALUES(?,?)",
+          phone,
+          today().slice(0, 7),
+        );
+      for (const c of rows)
+        run(
+          "INSERT INTO bookings(cid,phone,secret) VALUES(?,?,?)",
+          c.id,
+          phone,
+          secret,
+        );
+      if (preferences().confirmation)
+        sms(
+          phone,
+          "Om Shala - Potwierdzono: " +
+            rows[0].start.replace("T", " ") +
+            (rows.length > 1
+              ? " co tydzien do " + rows.at(-1).start.slice(0, 10)
+              : "") +
+            ". Anuluj: " +
+            url,
+        );
+      notifyOwner("Nowa rezerwacja", rows);
+      for (const c of rows) alertTeacher(c, "Nowy zapis");
+      return { url };
+    }
+    if (a === "mine" || a === "cancel") {
+      const list = query(
+        joined +
+          "WHERE secret IN (SELECT secret FROM my_bookings) AND cancelled=0 ORDER BY start",
+      ).filter(future);
+      if (a === "cancel") {
+        const subset = list.filter((b) => p.bid === 0 || p.bid === b.bid);
+        check(subset.length);
+        subset.forEach(cancel);
+        return {};
+      }
+      return list.map(({ bid, start, title, teacher }) => ({
+        bid,
+        start,
+        title,
+        teacher,
+      }));
+    }
+    const admin = !user.teacher;
+    if (a === "settings") {
+      check(admin, "Tylko studio może zmieniać ustawienia.");
+      const flags = ["confirmation", "reminder", "changes", "cancellation"].map(
+        (k) => {
+          check(typeof p[k] === "boolean");
+          return Number(p[k]);
+        },
+      );
+      check([2, 4, 6, 12, 24, 48].includes(p.hours));
+      run(
+        "UPDATE preferences SET confirmation=?,reminder=?,changes=?,cancellation=?,hours=? WHERE id=1",
+        ...flags,
+        p.hours,
+      );
+      return preferences();
+    }
+    if (a === "search") {
+      check(typeof p.q === "string" && p.q.length <= 100);
+      const q = plain(p.q).replace(/\s+/g, "");
+      const phoneQuery = q.replace(/^\+48/, "").replace(/-/g, "");
+      const clients = admin
+        ? query("SELECT name,phone FROM clients")
+        : query(
+            "SELECT DISTINCT name,phone FROM clients JOIN bookings USING(phone) JOIN classes ON cid=classes.id WHERE teacher=? AND cancelled=0",
+            user.teacher,
+          );
+      if (!live && !admin) {
+        const sample = one(
+          "SELECT name,phone FROM clients WHERE name='Test lokalny' AND phone='000000000'",
+        );
+        if (sample && !clients.some((c) => c.phone === sample.phone))
+          clients.push(sample);
+      }
+      return clients
+        .sort((a, b) => a.name.localeCompare(b.name, "pl"))
+        .filter(
+          (c) =>
+            plain(c.name).replace(/\s+/g, "").includes(q) ||
+            (phoneQuery && c.phone.includes(phoneQuery)),
+        )
+        .slice(0, 10);
+    }
+    if (a === "messages" && admin && !live)
+      return query(
+        "SELECT body,created FROM sms WHERE state='demo' ORDER BY id DESC LIMIT 50",
+      ).map((m) => ({
+        ...m,
+        body: m.body
+          .replace(/#[A-Za-z0-9_-]+/g, "#…")
+          .replace(/kod rezerwacji: [0-9]+/i, "kod rezerwacji: …"),
+      }));
+    if (a === "panel")
+      return {
+        user,
+        today: today(),
+        demo: !live,
+        pilot,
+        report: admin ? report(today().slice(0, 7)) : null,
+        rows: query(select + "ORDER BY start").filter(
+          (c) => admin || c.teacher === user.teacher,
+        ),
+        prefs: admin ? preferences() : null,
+        staff: admin ? query("SELECT login,teacher FROM staff") : [],
+        sms: admin
+          ? query("SELECT state,count(*) total FROM sms GROUP BY state")
+          : [],
+      };
+    if (a === "people" || a === "remove" || a === "mark") {
+      const c = get(p.id);
+      check(admin || user.teacher === c.teacher);
+      if (a === "people")
+        return query(
+          "SELECT b.id bid,name,b.phone,b.attendance FROM bookings b JOIN clients USING(phone) WHERE cid=? AND cancelled=0",
+          c.id,
+        );
+      const b = one(joined + "WHERE cid=? AND b.id=?", c.id, num(p.bid, 1e9));
+      check(b && !b.cancelled && !c.off);
+      if (a === "mark") {
+        check(["yes", "no", "unset"].includes(p.value));
+        run("UPDATE bookings SET attendance=? WHERE id=?", p.value, b.bid);
+        return {};
+      }
+      cancel(b);
+      return {};
+    }
+    check(admin, "Dostęp tylko dla studia.");
+    if (
+      [
+        "report",
+        "inbox",
+        "address",
+        "budget",
+        "template",
+        "preview",
+        "dispatch",
+      ].includes(a)
+    )
+      return communication(a, p);
+    if (a === "history")
+      return query(
+        "SELECT name,phone,title,start,teacher,cancelled FROM bookings JOIN clients USING(phone) JOIN classes ON cid=classes.id ORDER BY name,phone,start DESC",
+      );
+    if (a === "create") {
+      create(p);
+      return {};
+    }
+    if (a === "edit" || a === "close") {
+      const first = get(p.id);
+      check(future(first));
+      const rows = p.rest
+        ? query(
+            select + "WHERE series=? AND start>=? AND off=0",
+            first.series,
+            first.start,
+          )
+        : [first];
+
+      if (a === "edit" && p.rest)
+        check(
+          p.date === first.start.slice(0, 10),
+          "Datę możesz zmienić dla pojedynczych zajęć. Odznacz kolejne zajęcia serii.",
+        );
+      for (const c of rows) {
+        const people = query(joined + "WHERE cid=? AND cancelled=0", c.id);
+        if (a === "close") {
+          people.forEach(cancel);
+          run("UPDATE classes SET off=1 WHERE id=?", c.id);
+        } else {
+          const teacher = str(p.teacher),
+            cap = num(p.cap, 100);
+          check(
+            cap >= people.length,
+            "Limit poniżej liczby zapisanych osób. Nie zapisano zmian.",
+          );
+
+          const title = str(p.title),
+            minutes = num(p.minutes, 240);
+          const date = p.rest ? c.start.slice(0, 10) : p.date;
+          const start = date + "T" + p.time,
+            t = new Date(start);
+          check(
+            +t > Date.now() &&
+              day(t) === date &&
+              pad(t.getHours()) + ":" + pad(t.getMinutes()) === p.time,
+            "Wybierz przyszły termin.",
+          );
+          check(
+            !query(
+              "SELECT start,minutes FROM classes WHERE off=0 AND id<>? AND start>=? AND start<?",
+              c.id,
+              add(date, -1),
+              add(date, 2),
+            ).some(
+              (other) =>
+                +new Date(other.start) < +t + minutes * 60000 &&
+                +new Date(other.start) + other.minutes * 60000 > +t,
+            ),
+            "W tym czasie sala jest zajęta. Wybierz inny termin.",
+          );
+          run(
+            "UPDATE classes SET title=?,start=?,minutes=?,teacher=?,cap=? WHERE id=?",
+            title,
+            start,
+            minutes,
+            teacher,
+            cap,
+            c.id,
+          );
+          if (start !== c.start)
+            run("UPDATE bookings SET reminded=0 WHERE cid=?", c.id);
+          if (
+            preferences().changes &&
+            (teacher !== c.teacher ||
+              title !== c.title ||
+              minutes !== c.minutes ||
+              start !== c.start)
+          )
+            for (const b of people)
+              sms(
+                b.phone,
+                "Om Shala • Zmiana zajęć: " +
+                  label({ ...c, title, teacher, start }),
+              );
+        }
+      }
+      return {};
+    }
+    check(false);
+  }
+  function reminders() {
+    tx(() => {
+      const prefs = preferences();
+      if (!prefs.reminder) return;
+      for (const b of query(
+        joined + "WHERE reminded=0 AND cancelled=0 AND start>=?",
+        today(),
+      )) {
+        const left = +new Date(b.start) - Date.now();
+        if (left > 0 && left <= prefs.hours * 3600000) {
+          if (left > 3600000)
+            sms(b.phone, "Om Shala • Przypomnienie: " + label(b));
+          run("UPDATE bookings SET reminded=1 WHERE id=?", b.bid);
+        }
+      }
+    });
+    for (const map of [limits, codes, sessions])
+      for (const [k, v] of map) if (v.until < Date.now()) map.delete(k);
+    run(
+      "UPDATE sms SET phone='',body='' WHERE body<>'' AND created<datetime('now','-7 days') AND state NOT IN ('pending','sending')",
+    );
+  }
+
+  reminders();
+  save();
+  return async function api(action, p = {}) {
+    if (saved !== localStorage.getItem(key))
+      throw Error("Grafik zmieniono w innej karcie. Odśwież stronę.");
+    const version = one("SELECT total_changes() n").n;
+    const result = tx(() => handle(action, p));
+    if (one("SELECT total_changes() n").n !== version) save();
+    return result;
+  };
+}

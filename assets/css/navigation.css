@@ -1,0 +1,245 @@
+:root {
+  --om-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+  --om-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --om-ink: #004541;
+}
+.om-head,
+.om-head * {
+  box-sizing: border-box;
+}
+.om-head {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 50;
+  background: rgba(239, 252, 249, 0.93);
+  backdrop-filter: blur(16px);
+  border-bottom: 1px solid #00454114;
+  color: var(--om-ink);
+  font: 500 11px/1.5 var(--om-sans);
+}
+.om-wrap,
+.om-actions,
+.om-logo,
+.om-nav,
+.om-social,
+.om-link,
+.om-toggle {
+  display: flex;
+  align-items: center;
+}
+.om-wrap {
+  max-width: 1280px;
+  padding: 0 32px;
+  height: 64px;
+  margin: auto;
+  justify-content: space-between;
+  gap: 14px;
+}
+.om-head a,
+.om-head summary,
+.om-head button {
+  text-transform: uppercase;
+  letter-spacing: 0.13em;
+  white-space: nowrap;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.om-logo {
+  gap: 10px;
+}
+.om-logo img {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  transition: transform 0.5s;
+}
+.om-logo:hover img {
+  transform: rotate(45deg);
+}
+.om-logo span {
+  font: 400 16px/1.25 var(--om-serif);
+  letter-spacing: 0.14em;
+}
+.om-logo small {
+  display: block;
+  color: #7e5713;
+  font: 400 8.5px/1.6 var(--om-sans);
+  letter-spacing: 0.22em;
+}
+.om-nav {
+  gap: clamp(18px, 2.1vw, 32px);
+  color: #273331;
+  max-width: none;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  font: inherit;
+}
+.om-nav a,
+.om-nav summary {
+  padding: 10px 0;
+}
+.om-nav a:hover,
+.om-nav summary:hover,
+.om-nav a[aria-current] {
+  color: #7e5713;
+  text-decoration: underline;
+  text-underline-offset: 6px;
+}
+.om-nav details {
+  position: relative;
+  background: transparent;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+.om-nav summary {
+  font-weight: 500;
+  list-style: none;
+}
+.om-nav summary::-webkit-details-marker {
+  display: none;
+}
+.om-nav summary:after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  margin: 0 1px 3px 8px;
+}
+.om-nav details div {
+  position: absolute;
+  top: 100%;
+  left: -20px;
+  background: #effcf9;
+  border: 1px solid #00454117;
+  border-radius: 16px;
+  box-shadow: 0 12px 32px #00454112;
+  padding: 10px 22px;
+  display: grid;
+}
+.om-actions {
+  gap: 8px;
+}
+.om-head .om-social,
+.om-head .om-link,
+.om-head .om-toggle {
+  justify-content: center;
+  min-height: 0;
+  border: 1px solid #00454145;
+  border-radius: 40px;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  background: transparent;
+  font: inherit;
+}
+.om-head .om-link {
+  width: auto;
+  padding: 0 16px;
+  gap: 6px;
+  letter-spacing: 0.12em;
+  border-color: #00454160;
+}
+.om-head .om-link:hover,
+.om-head .om-social:hover,
+.om-head #cart-open-btn {
+  background: var(--om-ink);
+  color: white;
+}
+.om-head svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+.om-head .om-toggle,
+.om-nav .om-small {
+  display: none;
+}
+.om-foot {
+  padding: 32px 5%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 24px;
+  color: var(--om-ink);
+  font: 500 13px/1.8 var(--om-sans);
+  background: #e9f7f3;
+  border-top: 1px solid #00454114;
+  max-width: none;
+}
+.om-foot a {
+  color: inherit;
+  text-underline-offset: 4px;
+}
+@media (max-width: 1099px) {
+  .om-wrap {
+    padding: 0 18px;
+  }
+  .om-head .om-toggle {
+    display: flex;
+    border: 0;
+    width: 36px;
+    font-size: 23px;
+  }
+  .om-head .om-social,
+  .om-nav {
+    display: none;
+  }
+  .om-head .om-nav.open {
+    display: grid;
+    gap: 0;
+    position: absolute;
+    inset: 64px 0 auto;
+    max-height: calc(100dvh - 64px);
+    overflow: auto;
+    background: #effcf9;
+    padding: 8px 24px 24px;
+    box-shadow: 0 14px 24px #00454114;
+  }
+  .om-nav a,
+  .om-nav .om-small {
+    display: block;
+    padding: 13px 0;
+    border-bottom: 1px solid #00454116;
+  }
+  .om-nav details {
+    display: none;
+  }
+}
+@media (max-width: 440px) {
+  .om-wrap {
+    gap: 4px;
+    padding: 0 10px 0 14px;
+  }
+  .om-head .om-link {
+    padding: 0 10px;
+    font-size: 10px;
+  }
+  .om-actions,
+  .om-logo {
+    gap: 5px;
+  }
+  .om-logo img {
+    width: 28px;
+    height: 28px;
+  }
+  .om-logo span {
+    font-size: 14px;
+  }
+  .om-logo small {
+    font-size: 7.5px;
+  }
+}
+@media (max-width: 360px) {
+  .om-link span:first-child {
+    display: none;
+  }
+  .om-head .om-link {
+    padding: 0 9px;
+  }
+}

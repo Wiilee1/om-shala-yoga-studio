@@ -638,3 +638,5 @@ select[data-bid]:has(option[value="no"]:checked) {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.demo-link{text-align:center;padding:18px 10px}.demo-link a{display:inline-block}
