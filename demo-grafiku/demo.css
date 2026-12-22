@@ -1138,3 +1138,103 @@ a:focus-visible {
     column-gap: 9px;
   }
 }
+.tools,
+.my-event {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.tools {
+  margin: 12px auto 18px;
+  font-size: 14px;
+}
+.tools label:first-child {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.tools select {
+  width: auto;
+  max-width: 210px;
+}
+.tools button {
+  color: #004541;
+  font-size: 14px;
+}
+.tools input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #004541;
+}
+.slot.booked,
+.slot.booked.full {
+  background: #004541;
+  color: white;
+  border-color: #deb171;
+}
+.slot:focus {
+  outline: 3px solid #ac762b;
+  outline-offset: 1px;
+}
+.user-line span {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.my-event {
+  padding: 10px 0;
+}
+#cloud-status {
+  max-width: 1168px;
+  margin: 12px auto;
+  padding: 0 12px;
+}
+#cloud-status .line {
+  justify-content: flex-end;
+}
+@media (max-width: 820px) {
+  .profiles {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .profile-tabs {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .profile-tabs button {
+    font-size: clamp(12px, 3.3vw, 15px);
+    padding-inline: 6px;
+    flex: auto;
+    white-space: nowrap;
+  }
+  .profiles p {
+    flex: 1;
+  }
+  .tools {
+    gap: 8px;
+    align-items: end;
+  }
+  .tools label:first-child {
+    display: grid;
+    font-size: 12px;
+    gap: 3px;
+  }
+  .tools label.line {
+    font-size: 13px;
+    min-height: 44px;
+    gap: 3px;
+  }
+  .tools button {
+    width: 100%;
+  }
+  .tools select {
+    max-width: 140px;
+    padding-inline: 8px;
+  }
+  .my-event button {
+    font-size: 13px;
+  }
+}

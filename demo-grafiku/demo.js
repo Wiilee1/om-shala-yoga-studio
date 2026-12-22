@@ -1,4 +1,5 @@
-import { openDemo, resetDemo } from "./store.js";
+import { localTime, selection } from "./engine.js";
+let resetDemo;
 import { paymentTools } from "./payments.js";
 let api,
   profile = "studio";
@@ -36,6 +37,146 @@ const btn = (text, action, id = "", cls = "", disabled = false) =>
 const input = (title, name, type = "text", value = "", attrs = "required") =>
   `<label>${title}<input type="${type}" name="${name}" value="${esc(value)}" ${attrs}></label>`;
 const submit = (text) => `<button class="primary">${text}</button>`;
+const remote = document.documentElement.hasAttribute("data-connected");
+let identity = {},
+  teacherFilter = "",
+  availableOnly = false,
+  myList = [];
+const teacherLabel = (name) =>
+  name === "Estera" ? "Estera · Melody of Shanti" : esc(name);
+const clientBar = () =>
+  '<div class="line user-line">' +
+  (identity.email
+    ? "<span>" + esc(identity.email) + "</span>" + btn("Wyloguj", "logout")
+    : btn("Zaloguj się", "login", "", "primary")) +
+  "</div>";
+async function server(action, p = {}) {
+  const res = await fetch("/api/" + action, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(p),
+  });
+  const result = await res.json();
+  if (res.status === 401) {
+    identity = {};
+    dlg.close();
+    await switchView("klient");
+    throw Error("Sesja wygasła. Zaloguj się ponownie.");
+  }
+  if (!res.ok)
+    throw Error(result.error || "Nie udało się połączyć ze studiem.");
+  return result;
+}
+function login(after) {
+  modal(
+    "<h2>Logowanie</h2><p>Podaj adres e-mail. Przy pierwszym zapisie utworzymy Twoje konto. Nie potrzebujesz hasła.</p>" +
+      "<form>" +
+      input(
+        "E-mail",
+        "email",
+        "email",
+        remote ? "" : sample.email,
+        'required maxlength="150" autocomplete="email"',
+      ) +
+      (remote
+        ? ""
+        : "<small>Symulacja. Użyj fikcyjnego adresu. Kod pojawi się na ekranie.</small>") +
+      submit("Odbierz kod") +
+      "</form>",
+  );
+  box.querySelector("form").onsubmit = (e) => {
+    e.preventDefault();
+    return identify(e.target.elements.email.value, after);
+  };
+}
+async function identify(address, after) {
+  const email = address.trim().toLowerCase();
+  const submitter = box.querySelector("form .primary");
+  if (submitter?.disabled) return;
+  if (submitter) submitter.disabled = true;
+  let result;
+  try {
+    result = await api("request", { email });
+  } finally {
+    if (submitter) submitter.disabled = false;
+  }
+  if (!dlg.open || !submitter?.isConnected) return;
+  modal(
+    "<h2>Potwierdź e-mail</h2><p>" +
+      esc(email) +
+      "</p>" +
+      (result.code
+        ? "<aside>Kod pokazowy <strong>" +
+          esc(result.code) +
+          "</strong>. Nie wysłano wiadomości.</aside>"
+        : "<p>Sprawdź pocztę i wpisz sześciocyfrowy kod. Jest ważny przez 5 minut.</p>") +
+      "<form>" +
+      input(
+        "Kod jednorazowy",
+        "code",
+        "text",
+        result.code || "",
+        'required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code"',
+      ) +
+      (remote
+        ? '<label class="line"><input type="checkbox" name="trusted">Zapamiętaj konto klienta na 30 dni</label><small>Zaznacz tylko na prywatnym urządzeniu. Sesja personelu trwa 8 godzin.</small>'
+        : "") +
+      submit("Potwierdź i zaloguj") +
+      "</form>",
+  );
+  box.querySelector("form").onsubmit = async (e) => {
+    e.preventDefault();
+    const button = e.target.querySelector("button");
+    button.disabled = true;
+    try {
+      identity = await api("verify", {
+        email,
+        code: e.target.elements.code.value,
+        trusted: e.target.elements.trusted?.checked,
+      });
+      dlg.close();
+      if (identity.profile !== "klient") return switchView(identity.profile);
+      await load();
+      if (after) await after();
+    } finally {
+      button.disabled = false;
+    }
+  };
+}
+function exportCalendar(bid) {
+  const c = myList.find((x) => x.bid === bid);
+  const clean = (s) =>
+    s.replace(/[\\,;]/g, (m) => "\\" + m).replace(/[\r\n]/g, " ");
+  const local = (s) => s.replace(/[-:]/g, "") + "00";
+  const end = new Date(Date.parse(c.start + "Z") + 60000 * c.minutes)
+    .toISOString()
+    .slice(0, 16);
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Om Shala//PL",
+    "BEGIN:VEVENT",
+    "UID:omshala-" + bid + "@omshala.pl",
+    "DTSTAMP:" +
+      new Date().toISOString().replace(/[-:]/g, "").split(".")[0] +
+      "Z",
+    "DTSTART;TZID=Europe/Warsaw:" + local(c.start),
+    "DTEND;TZID=Europe/Warsaw:" + local(end),
+    "SUMMARY:" + clean(c.title + " · " + c.teacher),
+    "LOCATION:Om Shala Joga\\, Chopina 13/11\\, Jawor",
+    "END:VEVENT",
+    "END:VCALENDAR",
+    "",
+  ];
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(
+    new Blob([lines.join("\r\n")], { type: "text/calendar;charset=utf-8" }),
+  );
+  a.download = "Om-Shala-" + c.start.slice(0, 10) + ".ics";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+
 const fields = () =>
   '<div class="name-fields">' +
   input(
@@ -148,7 +289,7 @@ const info = (c) =>
   " · " +
   esc(c.title) +
   " · " +
-  esc(c.teacher);
+  teacherLabel(c.teacher);
 const free = (c) =>
   c.off
     ? "Brak zajęć"
@@ -168,6 +309,8 @@ compact.onchange = () => {
 };
 function calendar() {
   const panel = !!state.user;
+  if (teacherFilter && !state.rows.some((c) => c.teacher === teacherFilter))
+    teacherFilter = "";
   const anchor = panelDate || state.today;
   const start = monthView ? anchor.slice(0, 7) + "-01" : anchor;
   const first = monday(start);
@@ -176,8 +319,16 @@ function calendar() {
   );
   while (monthView && days.at(-7).slice(0, 7) > anchor.slice(0, 7))
     days.splice(-7);
+  const matches = (c) =>
+    (!teacherFilter || c.teacher === teacherFilter) &&
+    (!availableOnly ||
+      (!c.off && c.free > 0 && !c.mine && c.start > localTime()));
   const rows = state.rows.filter(
-    (c) => c.start >= first && c.start < shift(days.at(-1), 1),
+    (c) => c.start >= first && c.start < shift(days.at(-1), 1) && matches(c),
+  );
+  const next = state.rows.find(
+    (c) =>
+      matches(c) && !c.off && c.free > 0 && !c.mine && c.start > localTime(),
   );
   const short = { day: "numeric", month: "short" };
   const heading = monthView
@@ -192,20 +343,21 @@ function calendar() {
     rows
       .filter((c) => c.start.startsWith(d + "T" + h))
       .map((c) => {
-        const end = new Date(c.start);
-        end.setMinutes(end.getMinutes() + c.minutes);
+        const end = new Date(Date.parse(c.start + "Z") + c.minutes * 60000);
         const time = c.start.slice(11);
         const status = c.off
           ? "Odwołane"
           : panel
             ? c.cap - c.free + "/" + c.cap + " zapisów"
-            : c.free
-              ? "Wolne: " + c.free + "/" + c.cap
-              : "Komplet";
+            : c.mine
+              ? "✓ Twój zapis"
+              : c.free
+                ? "Wolne: " + c.free + "/" + c.cap
+                : "Komplet";
         const text =
           "<b>" +
           time +
-          (monthView ? "" : " – " + end.toTimeString().slice(0, 5)) +
+          (monthView ? "" : " – " + end.toISOString().slice(11, 16)) +
           "</b>" +
           (monthView ? "" : "<span>" + esc(c.title) + "</span>") +
           "<span>" +
@@ -215,9 +367,10 @@ function calendar() {
           "</small>";
         return btn(
           text,
-          panel ? "manage" : "choose",
+          panel ? "manage" : c.mine ? "mine" : "choose",
           c.id,
           "slot " +
+            (c.mine ? "booked " : "") +
             (c.off
               ? "off"
               : !c.free
@@ -227,7 +380,7 @@ function calendar() {
                   : c.teacher === "Rafał"
                     ? "sand"
                     : "blue"),
-          c.off || (!panel && !c.free),
+          c.off || (!panel && !c.free && !c.mine),
         );
       })
       .join("");
@@ -280,22 +433,70 @@ function calendar() {
     btn("Dziś", "today") +
     btn("Tydzień", "week", "", monthView ? "" : "active") +
     btn("Miesiąc", "month", "", monthView ? "active" : "") +
-    '</div></div><small class="hint">Przesuń w bok, aby zobaczyć kolejne dni.</small><div class="scroll"><div class="cal ' +
+    "</div></div>" +
+    (panel && !staffMode
+      ? ""
+      : '<div class="tools">' +
+        '<label>Prowadzi<select id="teacher-filter"><option value="">Wszyscy</option>' +
+        [...new Set(state.rows.map((c) => c.teacher))]
+          .sort()
+          .map(
+            (v) =>
+              '<option value="' +
+              esc(v) +
+              '" ' +
+              (teacherFilter === v ? "selected" : "") +
+              ">" +
+              esc(v) +
+              "</option>",
+          )
+          .join("") +
+        "</select></label>" +
+        '<label class="line"><input type="checkbox" id="available" ' +
+        (availableOnly ? "checked" : "") +
+        ">Tylko wolne miejsca</label>" +
+        (next
+          ? btn(
+              "Najbliższy termin · " +
+                fmt(next.start, { day: "numeric", month: "short" }) +
+                " " +
+                next.start.slice(11),
+              "jump",
+              next.id,
+            )
+          : "") +
+        "</div>") +
+    '<small class="hint">Przesuń w bok, aby zobaczyć kolejne dni.</small><div class="scroll"><div class="cal ' +
     (monthView ? "month" : "") +
     '"><div class="grid">' +
     head +
     "</div>" +
     body.map((r) => '<div class="grid">' + r + "</div>").join("") +
     "</div></div>" +
-    (!rows.length ? "<p>Brak zajęć w tym okresie.</p>" : "");
+    (!rows.length
+      ? state.rows.length
+        ? "<p>Brak zajęć w tym okresie dla wybranych filtrów.</p>"
+        : panel && !staffMode
+          ? "<p>Nie masz jeszcze zajęć. Kaja może przypisać Ci termin w grafiku studia.</p>"
+          : panel
+            ? "<p>Dodaj pierwsze zajęcia, aby udostępnić termin klientom.</p>"
+            : "<p>Studio nie opublikowało jeszcze kolejnych terminów.</p>"
+      : "");
 
+  if ($("#teacher-filter")) {
+    $("#teacher-filter").onchange = (e) => {
+      teacherFilter = e.target.value;
+      calendar();
+    };
+    $("#available").onchange = (e) => {
+      availableOnly = e.target.checked;
+      calendar();
+    };
+  }
   const firstUpcoming =
     rows.find(
-      (c) =>
-        c.start.startsWith(panelDate) &&
-        !c.off &&
-        +new Date(c.start) > Date.now(),
-    ) || rows.find((c) => !c.off && +new Date(c.start) > Date.now());
+      (c) => c.start.startsWith(panelDate) && !c.off && c.start > localTime(),
+    ) || rows.find((c) => !c.off && c.start > localTime());
   const firstSlot =
     firstUpcoming &&
     document.querySelector('.cal .slot[data-id="' + firstUpcoming.id + '"]');
@@ -316,8 +517,11 @@ function calendar() {
 function render() {
   main.innerHTML =
     '<div class="bar"><h1>Grafik zajęć</h1>' +
+    '<div class="line">' +
     btn("Moje zapisy", "mine") +
-    '</div><p>Wybierz zajęcia w kalendarzu, żeby zarezerwować miejsce.</p><div id="calendar"></div>';
+    clientBar() +
+    "</div>" +
+    '</div><p>Wybierz zajęcia, aby się zapisać. Godziny według czasu polskiego.</p><div id="calendar"></div>';
   calendar();
 }
 function settings() {
@@ -358,7 +562,7 @@ function settings() {
       "</select></label>" +
       toggle("changes") +
       toggle("cancellation") +
-      "<small>Ustawienia dotyczą całego studia. W demo kod potwierdzenia pojawia się na ekranie. Wiadomości można sprawdzić w centrum komunikacji.</small>" +
+      "<small>Ustawienia dotyczą całego studia. Logowanie e-mailem nie zużywa SMS-ów. Wiadomości można sprawdzić w centrum komunikacji.</small>" +
       submit("Zapisz ustawienia") +
       "</form>",
   );
@@ -420,9 +624,7 @@ function lookup(f) {
   q.oninput();
 }
 function initialDate(data) {
-  const next = data.rows.find(
-    (row) => !row.off && +new Date(row.start) > Date.now(),
-  );
+  const next = data.rows.find((row) => !row.off && row.start > localTime());
   return next ? next.start.slice(0, 10) : data.today;
 }
 async function load() {
@@ -450,24 +652,44 @@ async function choose(id, manual = false) {
             "autocomplete=off placeholder='Imię, nazwisko, telefon lub e-mail'",
           ) +
           '<div id="matches" aria-live="polite"></div><button id="newClient" type="button">+ Nowy klient</button><div id="clientData" hidden><b id="picked"></b>'
-        : '<div class="saved-picker"><label>Dane uczestnika<select name="saved"></select></label><button type="button" id="forget" hidden>Usuń z listy</button></div>') +
+        : remote || identity.email
+          ? ""
+          : '<div class="saved-picker"><label>Dane uczestnika<select name="saved"></select></label><button type="button" id="forget" hidden>Usuń z listy</button></div>') +
       fields() +
       (manual
         ? "</div>"
-        : '<label class="line"><input type="checkbox" name="remember">Zapamiętaj na tym urządzeniu</label><small>Lista jest dostępna dla osób korzystających z tej przeglądarki. Użyj fikcyjnych danych. Kod pojawi się na ekranie.</small>') +
-      submit(manual ? "Dodaj uczestnika" : "Pokaż kod testowy") +
+        : identity.email
+          ? "<small>Zapis przypiszemy do Twojego konta.</small>"
+          : remote
+            ? "<small>Potwierdź e-mail, aby dokończyć rezerwację.</small>"
+            : '<label class="line"><input type="checkbox" name="remember">Zapamiętaj na tym urządzeniu</label><small>Lista jest dostępna dla osób korzystających z tej przeglądarki. Użyj fikcyjnych danych. Kod pojawi się na ekranie.</small>') +
+      submit(
+        manual
+          ? "Dodaj uczestnika"
+          : identity.email
+            ? "Zarezerwuj miejsce"
+            : "Dalej · potwierdź e-mail",
+      ) +
       "</form>",
   );
   const f = $("#reserve");
   if (manual) lookup(f);
-  else savedPicker(f);
-  let version = 0;
+  else if (identity.email) {
+    fillContact(f, state.contact || { email: identity.email });
+    f.elements.email.readOnly = true;
+    if (state.contact)
+      for (const k of ["firstName", "lastName", "phone"])
+        f.elements[k].readOnly = true;
+  } else if (!remote) savedPicker(f);
+  let version = 0,
+    expected;
   async function preview() {
     const v = ++version;
     f.querySelector("button.primary").disabled = true;
     $("#dates").textContent = "Sprawdzam dostępność…";
     const rows = await api("quote", { id, end: formData(f).end });
     if (v !== version || !f.isConnected) return;
+    expected = selection(rows);
     $("#dates").innerHTML = rows
       .map((r) =>
         item(
@@ -509,64 +731,71 @@ async function choose(id, manual = false) {
     e.preventDefault();
     if (f.querySelector("button.primary").disabled) return;
     if (manual && $("#clientData").hidden) return;
-    const p = { id, manual, ...formData(f) };
+    const p = { id, manual, expected, ...formData(f) };
     if (manual) {
       await api("book", p);
       await panel();
       return manage(id);
     }
-    const result = await api("code", p);
-    modal(
-      "<h2>Potwierdź zapis</h2>" +
-        $("#dates").innerHTML +
-        (result.code
-          ? "<aside>Testowy kod SMS <b>" + result.code + "</b></aside>"
-          : "<p>Kod wysłany SMS-em jest ważny 5 minut.</p>") +
-        "<form>" +
-        input(
-          "Kod SMS",
-          "code",
-          "text",
-
-          result.code,
-          'required inputmode="numeric" autocomplete="off"',
-        ) +
-        submit("Potwierdzam rezerwację") +
-        "</form>",
-    );
-    $("section form").onsubmit = async (e) => {
-      e.preventDefault();
-      await api("book", { ...p, ...formData(e.target) });
+    const complete = async () => {
+      await api("book", p);
+      if (!remote)
+        try {
+          rememberPerson(p);
+        } catch {}
+      await load();
       modal(
-        "<h2>Miejsce zarezerwowane</h2><p>Testowy zapis jest widoczny także w panelu studia w tej przeglądarce.</p>" +
+        "<h2>Miejsce zarezerwowane</h2><p>" +
+          info(c) +
+          "</p>" +
+          (remote ? "" : "<small>Próbny zapis w tej przeglądarce.</small>") +
           btn("Moje zapisy", "mine") +
           btn("Wróć do grafiku", "back", "", "primary"),
       );
-      try {
-        rememberPerson(p);
-      } catch {
-        warn(
-          "Zapis potwierdzony, ale nie udało się zapamiętać danych w przeglądarce.",
-        );
-      }
-      await load();
     };
+    if (!identity.email) return identify(p.email, complete);
+    const submitter = f.querySelector(".primary");
+    submitter.disabled = true;
+    try {
+      await complete();
+    } finally {
+      submitter.disabled = false;
+    }
   };
   await preview();
 }
 async function mine() {
-  const list = await api("mine");
+  if (!identity.email) {
+    await load();
+    return login(mine);
+  }
+  const list = (myList = await api("mine"));
   main.innerHTML =
+    '<div class="bar">' +
     btn("‹ Wróć do grafiku", "back") +
+    clientBar() +
+    "</div>" +
     "<h1>Moje zapisy</h1>" +
     (list.length
       ? list
-          .map((c) => item(btn("Anuluj", "cancel", c.bid) + info(c)))
+          .map((c) =>
+            item(
+              '<div class="my-event"><div>' +
+                info(c) +
+                '</div><div class="line">' +
+                btn("Do kalendarza", "ics", c.bid) +
+                btn("Anuluj", "cancel", c.bid, "bad") +
+                "</div></div>",
+            ),
+          )
           .join("") +
         (list.length > 1
           ? btn("Anuluj wszystkie terminy", "cancel", 0, "bad")
           : "")
-      : "<p>Nie masz jeszcze nadchodzących rezerwacji.</p>");
+      : "<p>Nie masz jeszcze nadchodzących rezerwacji.</p>" +
+        (!state.contact
+          ? btn("Połącz zapisy dodane przez studio", "claim")
+          : ""));
 }
 function teacherField(t) {
   const list = [
@@ -583,10 +812,12 @@ function teacherField(t) {
     list
       .map(
         (name) =>
-          "<option " +
+          '<option value="' +
+          esc(name) +
+          '" ' +
           (name === t ? "selected" : "") +
           ">" +
-          esc(name) +
+          teacherLabel(name) +
           "</option>",
       )
       .join("") +
@@ -669,10 +900,10 @@ async function panel() {
   main.innerHTML =
     '<div class="bar"><h2>' +
     (staffMode
-      ? "Panel studia"
+      ? "Kaja <small>Studio · pełny dostęp</small>"
       : esc(data.user.teacher) +
-        (profile === "kaja"
-          ? " <small>Instruktorka jogi</small>"
+        (profile === "estera"
+          ? " <small>Melody of Shanti</small>"
           : " <small>Instruktor jogi</small>")) +
     '</h2><div class="line">' +
     (staffMode ? btn("+ Dodaj zajęcia", "create", "", "primary") : "") +
@@ -816,13 +1047,13 @@ async function center() {
     );
   };
   if (sub === "budget") {
-    layout(
+    const f = layout(
       input(
         "Szacowana cena brutto za część SMS (grosze)",
         "rate",
         "number",
         data.settings.rate,
-        'required min="1" max="10000"',
+        'required min="0.01" step="0.01" max="10000"',
       ) +
         input(
           "Miesięczny limit w zł (0 wyłącza limit)",
@@ -831,7 +1062,8 @@ async function center() {
           data.settings.budget / 100,
           'required min="0" step="0.01"',
         ) +
-        "<small>Limit dotyczy też automatycznych wiadomości i kodów. Po jego wyczerpaniu samodzielny zapis może być niemożliwy. Zmiana stawki obejmuje kolejne SMS-y.</small>" +
+        "<small>Limit obejmuje też automatyczne SMS-y. Logowanie przez e-mail i zapisy działają po wyczerpaniu limitu. Stawka jest szacunkowa i dotyczy kolejnych SMS-ów.</small>" +
+        '<output id="annual"></output>' +
         submit("Zapisz budżet"),
       async (p) => {
         await api("budget", {
@@ -841,6 +1073,15 @@ async function center() {
         await saved();
       },
     );
+    f.elements.rate.oninput = () => {
+      const rate = Number(f.elements.rate.value);
+      $("#annual").textContent =
+        "Rocznie przy tej stawce · 2000 części " +
+        money(2000 * rate) +
+        " · 3000 części " +
+        money(3000 * rate);
+    };
+    f.elements.rate.oninput();
     return;
   }
   if (sub === "contacts") {
@@ -1006,7 +1247,7 @@ async function manage(id) {
   const c = state.rows.find((c) => c.id === id),
     list = await api("people", { id });
   if (!list) return;
-  const upcoming = +new Date(c.start) > Date.now(),
+  const upcoming = c.start > localTime(),
     canMark = true;
   modal(
     "<h2>Uczestnicy</h2><p>" +
@@ -1143,6 +1384,46 @@ document.onclick = async (e) => {
   const { action: a, id: key } = b.dataset,
     id = Number(key);
 
+  if (a === "claim") {
+    modal(
+      "<h2>Połącz zapisy</h2><p>Podaj dane użyte przez studio przy zapisie.</p><form>" +
+        fields() +
+        submit("Połącz z kontem") +
+        "</form>",
+    );
+    const f = box.querySelector("form");
+    f.elements.email.value = identity.email;
+    f.elements.email.readOnly = true;
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      await api("claim", formData(f));
+      dlg.close();
+      await load();
+      await mine();
+    };
+    return;
+  }
+  if (a === "login") return login();
+  if (a === "logout") {
+    await api("logout");
+    identity = {};
+    return switchView("klient");
+  }
+  if (a === "ics") return exportCalendar(id);
+  if (a === "jump") {
+    const c = state.rows.find((x) => x.id === id);
+    panelDate = c.start.slice(0, 10);
+    monthView = false;
+    calendar();
+    const slot = document.querySelector('.slot[data-id="' + id + '"]');
+    slot?.focus();
+    slot?.scrollIntoView({
+      block: "center",
+      inline: "center",
+      behavior: "smooth",
+    });
+    return;
+  }
   if (a === "payment") return billing.edit(id, dlg.open ? current : null);
   if (a === "mine" || a === "back") {
     dlg.close();
@@ -1185,7 +1466,7 @@ document.onclick = async (e) => {
     confirm(
       id
         ? "Anulować ten termin?"
-        : "Anulować wszystkie swoje przyszłe rezerwacje demo?",
+        : "Anulować wszystkie swoje przyszłe rezerwacje?",
     )
   ) {
     await api("cancel", { bid: id });
@@ -1227,7 +1508,25 @@ document.onclick = async (e) => {
 };
 
 async function switchView(view) {
-  profile = view === "zapisy" ? "klient" : view;
+  if (view === "kaja") view = "studio";
+  if (remote)
+    view =
+      identity.profile && identity.profile !== "klient"
+        ? identity.profile
+        : view === "zapisy"
+          ? "zapisy"
+          : "klient";
+  const nextProfile = view === "zapisy" ? "klient" : view;
+  if (profile !== nextProfile) {
+    teacherFilter = "";
+    availableOnly = false;
+    if (nextProfile === "rafal" || nextProfile === "estera") panelDate = null;
+    myList = [];
+  }
+  profile = nextProfile;
+  if (remote)
+    $("#cloud-status").innerHTML =
+      identity.email && profile !== "klient" ? clientBar() : "";
   billing.reset();
   period = null;
   for (const b of document.querySelectorAll("[data-profile]"))
@@ -1236,35 +1535,47 @@ async function switchView(view) {
   tab = "calendar";
   sub = "write";
   target = "";
-  if (profile === "kaja") tab = "payments";
-  if (profile === "rafal") tab = "home";
+  if (["estera", "rafal"].includes(profile)) tab = "home";
   if (profile !== "klient") return panel();
   staffMode = false;
-  if (view === "zapisy") return mine();
+  if (view === "zapisy") {
+    await load();
+    return mine();
+  }
   if (!state || panelDate < state.today) panelDate = null;
   return load();
 }
-$("#reset-demo").onclick = () => {
-  if (
-    confirm(
-      "Przywrócić przykładowy grafik i usunąć zmiany demo z tej przeglądarki?",
-    )
-  ) {
-    localStorage.removeItem(contactsKey);
-    resetDemo();
-  }
-};
+if (!remote)
+  $("#reset-demo").onclick = () => {
+    if (
+      confirm(
+        "Przywrócić przykładowy grafik i usunąć zmiany demo z tej przeglądarki?",
+      )
+    ) {
+      localStorage.removeItem(contactsKey);
+      resetDemo();
+    }
+  };
 async function start() {
   try {
-    const call = await openDemo();
-    api = (action, p) => call(action, p, profile);
+    if (remote) {
+      api = server;
+    } else {
+      const browser = await import("./store.js");
+      resetDemo = browser.resetDemo;
+      const call = await browser.openDemo();
+      api = (action, p) => call(action, p, profile);
+    }
+    identity = await api("session");
     for (const button of document.querySelectorAll("[data-profile]")) {
       button.disabled = false;
       button.onclick = () => switchView(button.dataset.profile);
     }
     const route = () =>
       switchView(
-        ["klient", "zapisy", "kaja", "rafal"].includes(location.hash.slice(1))
+        ["klient", "zapisy", "kaja", "rafal", "estera"].includes(
+          location.hash.slice(1),
+        )
           ? location.hash.slice(1)
           : "studio",
       );
@@ -1274,8 +1585,9 @@ async function start() {
     });
     await route();
   } catch (e) {
-    main.innerHTML =
-      "<p>Nie udało się otworzyć demonstracji. Sprawdź dostęp do pamięci przeglądarki i odśwież stronę.</p>";
+    main.innerHTML = remote
+      ? "<p>Grafik jest chwilowo niedostępny. Spróbuj ponownie za chwilę.</p>"
+      : "<p>Nie udało się otworzyć demonstracji. Sprawdź dostęp do pamięci przeglądarki i odśwież stronę.</p>";
     console.error(e);
   }
 }
