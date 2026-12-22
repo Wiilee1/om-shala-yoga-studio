@@ -83,7 +83,7 @@ const monday = (d) =>
   shift(d, -((new Date(d + "T12:00Z").getUTCDay() + 6) % 7));
 const compact = matchMedia("(max-width:760px)");
 compact.onchange = () => {
-  if (state?.user && $("#workspace")) panel();
+  if (state?.user && $("#workspace") && !$("#workspace form")) panel();
   else if (state && $("#calendar")) calendar();
 };
 function calendar() {
@@ -338,8 +338,15 @@ function lookup(f) {
   q.focus();
   q.oninput();
 }
+function initialDate(data) {
+  const next = data.rows.find(
+    (row) => !row.off && +new Date(row.start) > Date.now(),
+  );
+  return next ? next.start.slice(0, 10) : data.today;
+}
 async function load() {
   state = await api("schedule");
+  panelDate ??= initialDate(state);
   render();
 }
 async function choose(id, manual = false) {
@@ -550,7 +557,7 @@ async function panel() {
   if (!data) return;
   state = data;
   staffMode = !data.user.teacher;
-  panelDate ??= data.today;
+  panelDate ??= initialDate(data);
   if (!staffMode) tab = "home";
   main.innerHTML =
     '<div class="bar"><h2>' +

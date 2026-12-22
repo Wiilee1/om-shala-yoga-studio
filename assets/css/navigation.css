@@ -236,10 +236,17 @@
   }
 }
 @media (max-width: 360px) {
+  .om-wrap {
+    padding: 0 6px 0 10px;
+  }
+  .om-logo small {
+    letter-spacing: 0.13em;
+  }
   .om-link span:first-child {
     display: none;
   }
   .om-head .om-link {
-    padding: 0 9px;
+    padding: 0 7px;
+    letter-spacing: 0.06em;
   }
 }
