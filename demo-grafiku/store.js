@@ -341,6 +341,149 @@ CREATE TABLE IF NOT EXISTS sms(id INTEGER PRIMARY KEY,phone TEXT,body TEXT,state
           );
       }
     });
+  db.run(
+    "CREATE TABLE IF NOT EXISTS client_names(phone TEXT PRIMARY KEY REFERENCES clients(phone),firstName TEXT,lastName TEXT)",
+  );
+  // Existing demos used a single full name. Split only when no structured name exists.
+  for (const person of query(
+    "SELECT clients.phone,name FROM clients LEFT JOIN client_names USING(phone) WHERE firstName IS NULL",
+  )) {
+    const [first, ...rest] = person.name.trim().split(/\s+/);
+    run(
+      "INSERT INTO client_names VALUES(?,?,?)",
+      person.phone,
+      first,
+      rest.join(" "),
+    );
+    if (/^00000000[0-6]$/.test(person.phone))
+      run(
+        "INSERT OR IGNORE INTO addresses VALUES(?,?,?)",
+        "c:" + person.phone,
+        "demo" + person.phone.slice(-1) + "@example.org",
+        person.phone,
+      );
+  }
+  // One receipt per purchase. A pass redemption links to that receipt without adding revenue.
+  db.exec(`CREATE TABLE IF NOT EXISTS receipts (
+    bid INTEGER PRIMARY KEY REFERENCES bookings(id),
+    kind TEXT NOT NULL, cents INTEGER NOT NULL, method TEXT NOT NULL,
+    paid TEXT NOT NULL, note TEXT NOT NULL, recordedBy TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS pass_visits (
+    bid INTEGER PRIMARY KEY REFERENCES bookings(id),
+    receipt INTEGER NOT NULL REFERENCES receipts(bid)
+  );
+  CREATE INDEX IF NOT EXISTS pass_receipt ON pass_visits(receipt);`);
+  const ledger = `SELECT b.id bid,b.cid,b.cancelled,b.phone,b.attendance,u.name,coalesce(a.email,'') email,
+    c.start,c.teacher,c.title,r.bid receipt,r.kind,r.method,r.paid,r.note,r.recordedBy,
+    CASE WHEN r.bid=b.id THEN r.cents ELSE 0 END cents,
+    CASE WHEN r.kind='pass' THEN
+      (SELECT count(*) FROM bookings x LEFT JOIN pass_visits v ON v.bid=x.id
+       WHERE x.cancelled=0 AND (x.id=r.bid OR v.receipt=r.bid))
+    END used
+    FROM bookings b JOIN clients u ON b.phone=u.phone JOIN classes c ON c.id=b.cid
+    LEFT JOIN addresses a ON a.person='c:'||b.phone
+    LEFT JOIN pass_visits pv ON pv.bid=b.id
+    LEFT JOIN receipts r ON r.bid=coalesce(pv.receipt,b.id) `;
+  if (!saved)
+    tx(() => {
+      const samples = query(
+        ledger +
+          "WHERE c.teacher='Kaja' AND c.start < ? AND c.start >= ? ORDER BY c.start DESC,b.id LIMIT 9",
+        add(today(), 1),
+        today().slice(0, 7),
+      );
+      samples.forEach((b, i) => {
+        if (i % 3 !== 0)
+          run(
+            "INSERT INTO receipts VALUES(?,?,?,?,?,?,?)",
+            b.bid,
+            "single",
+            7100,
+            ["Gotówka", "BLIK", "Przelew"][i % 3],
+            b.start.slice(0, 10),
+            "",
+            "Kaja",
+          );
+      });
+    });
+  function payments(action, p, user) {
+    const scope = user.teacher ? " AND c.teacher=?" : "";
+    const params = user.teacher ? [user.teacher] : [];
+    if (action === "ledger") {
+      check(/^\d{4}-(0[1-9]|1[012])$/.test(p.month));
+      const date = p.byPayment ? "r.paid" : "c.start";
+      return query(
+        ledger +
+          `WHERE ${date} LIKE ? AND (b.cancelled=0 OR r.bid=b.id)` +
+          scope +
+          (p.byPayment
+            ? " AND r.bid=b.id ORDER BY r.paid DESC, c.start DESC"
+            : " ORDER BY CASE WHEN c.start LIKE ? THEN 0 WHEN c.start<? THEN 1 ELSE 2 END, abs(julianday(c.start)-julianday(?)),u.name"),
+        p.month + "%",
+        ...params,
+        ...(p.byPayment ? [] : [today() + "%", today(), today()]),
+      );
+    }
+    const b = one(ledger + "WHERE b.id=?" + scope, num(p.bid, 1e9), ...params);
+    check(b && (!b.cancelled || b.cents), "Nie znaleziono zapisu na zajęcia.");
+    const eligible = b.teacher === "Kaja" && !/nidr/i.test(b.title);
+    const passes = eligible
+      ? query(
+          ledger +
+            `WHERE b.phone=? AND c.teacher=? AND c.start LIKE ? AND r.kind='pass' AND r.bid=b.id AND b.id<>? ORDER BY r.paid DESC`,
+          b.phone,
+          b.teacher,
+          b.start.slice(0, 7) + "%",
+          b.bid,
+        )
+      : [];
+    if (action === "receipt") return { ...b, eligible, passes };
+    check(action === "saveReceipt");
+    const hasVisits = one("SELECT bid FROM pass_visits WHERE receipt=?", b.bid);
+    check(
+      !hasVisits || p.kind === "pass",
+      "Najpierw odłącz pozostałe wejścia z tego karnetu.",
+    );
+    run("DELETE FROM pass_visits WHERE bid=?", b.bid);
+    if (p.kind === "clear" || p.kind === "visit") {
+      run("DELETE FROM receipts WHERE bid=?", b.bid);
+      if (p.kind === "visit") {
+        const pass = passes.find((x) => x.bid === p.receipt);
+        check(
+          !b.cancelled && pass && (pass.used < 5 || pass.bid === b.receipt),
+          "Brak dostępnych wejść na tym karnecie.",
+        );
+        run("INSERT INTO pass_visits VALUES(?,?)", b.bid, pass.bid);
+      }
+      return {};
+    }
+    check(
+      p.kind === "single" || (p.kind === "pass" && eligible),
+      "Sprawdź rodzaj płatności.",
+    );
+    check(["Gotówka", "BLIK", "Przelew", "Karta", "Inna"].includes(p.method));
+    check(
+      /^\d{4}-\d{2}-\d{2}$/.test(p.paid) &&
+        add(p.paid, 0) === p.paid &&
+        p.paid <= today(),
+      "Podaj datę otrzymania wpłaty.",
+    );
+    const cents = num(p.cents, 99999999);
+    run(
+      `INSERT INTO receipts VALUES(?,?,?,?,?,?,?)
+      ON CONFLICT(bid) DO UPDATE SET kind=excluded.kind,cents=excluded.cents,method=excluded.method,
+        paid=excluded.paid,note=excluded.note,recordedBy=excluded.recordedBy`,
+      b.bid,
+      p.kind,
+      cents,
+      p.method,
+      p.paid,
+      p.note.trim() ? str(p.note, 180) : "",
+      user.teacher || "Studio",
+    );
+    return {};
+  }
   function usage(month) {
     return one(
       "SELECT count(*) messages,coalesce(sum(parts),0) parts,coalesce(sum(cost),0) cost FROM sms WHERE period=? AND channel='sms' AND state NOT IN ('blocked','failed','expired')",
@@ -367,24 +510,30 @@ CREATE TABLE IF NOT EXISTS sms(id INTEGER PRIMARY KEY,phone TEXT,body TEXT,state
       channel,
     );
   }
-  function report(month) {
+  function report(month, teacher = null) {
     check(/^\d{4}-(0[1-9]|1[012])$/.test(month));
     const rows = query(
       select + "WHERE start>=? AND start<? ORDER BY start",
       month + "-01",
       month + "-32",
-    );
+    ).filter((c) => !teacher || c.teacher === teacher);
     const ended = rows.filter(
       (c) => !c.off && +new Date(c.start) + c.minutes * 60000 <= Date.now(),
     );
     const sum = (arr, key) => arr.reduce((s, c) => s + c[key], 0);
     const stats = one(
-      `SELECT count(*) FILTER(WHERE cancelled=1) cancelled,count(*) FILTER(WHERE cancelled=0) booked,
+      `SELECT count(DISTINCT b.phone) FILTER(WHERE cancelled=0) participants,count(*) FILTER(WHERE cancelled=1) cancelled,count(*) FILTER(WHERE cancelled=0) booked,
  count(*) FILTER(WHERE cancelled=0 AND attendance='yes') present,count(*) FILTER(WHERE cancelled=0 AND attendance='no') absent,
  count(*) FILTER(WHERE cancelled=0 AND attendance='unset' AND c.start<?) missing
- FROM bookings b JOIN classes c ON c.id=b.cid WHERE c.start LIKE ?`,
-      today() + "T99",
+ FROM bookings b JOIN classes c ON c.id=b.cid WHERE c.start LIKE ? AND (? IS NULL OR c.teacher=?)`,
+      today() +
+        "T" +
+        pad(new Date().getHours()) +
+        ":" +
+        pad(new Date().getMinutes()),
       month + "%",
+      teacher,
+      teacher,
     );
     const capacity = sum(ended, "cap"),
       taken = capacity - sum(ended, "free");
@@ -403,12 +552,16 @@ CREATE TABLE IF NOT EXISTS sms(id INTEGER PRIMARY KEY,phone TEXT,body TEXT,state
       ended: ended.length,
       scheduled: rows.filter((c) => !c.off).length,
       off: rows.filter((c) => c.off).length,
-      clients: one("SELECT count(*) n FROM arrivals WHERE month=?", month).n,
-      usage: usage(month),
-      errors: one(
-        "SELECT count(*) n FROM sms WHERE period=? AND state IN ('failed','unknown','expired','blocked')",
-        month,
-      ).n,
+      clients: teacher
+        ? null
+        : one("SELECT count(*) n FROM arrivals WHERE month=?", month).n,
+      usage: teacher ? null : usage(month),
+      errors: teacher
+        ? null
+        : one(
+            "SELECT count(*) n FROM sms WHERE period=? AND state IN ('failed','unknown','expired','blocked')",
+            month,
+          ).n,
     };
   }
   function addressList() {
@@ -526,7 +679,6 @@ CREATE TABLE IF NOT EXISTS sms(id INTEGER PRIMARY KEY,phone TEXT,body TEXT,state
     };
   }
   function communication(a, p) {
-    if (a === "report") return report(p.month);
     if (a === "inbox")
       return {
         ownerSimulation: !!ownerEmail,
@@ -634,6 +786,7 @@ CREATE TABLE IF NOT EXISTS sms(id INTEGER PRIMARY KEY,phone TEXT,body TEXT,state
   };
   function cancel(b) {
     check(!b.cancelled && future(b), "Rezerwacja już nieaktywna.");
+    run("DELETE FROM pass_visits WHERE bid=?", b.bid);
     run("UPDATE bookings SET cancelled=1 WHERE id=?", b.bid);
     notifyOwner("Anulowanie zapisu", [b]);
     alertTeacher(b, "Wypisano osobe");
@@ -643,8 +796,20 @@ CREATE TABLE IF NOT EXISTS sms(id INTEGER PRIMARY KEY,phone TEXT,body TEXT,state
   const joined =
     "SELECT b.id bid,b.phone,b.cancelled,c.* FROM bookings b JOIN classes c ON c.id=b.cid ";
 
-  function handle(a, p) {
-    const user = { login: "studio", teacher: null };
+  function handle(a, p, profile) {
+    const user = one(
+      "SELECT login,teacher FROM staff WHERE login=?",
+      profile === "klient" ? "studio" : profile,
+    );
+    check(user);
+    if (profile === "klient")
+      check(
+        ["schedule", "quote", "code", "book", "mine", "cancel"].includes(a) &&
+          !p.manual,
+      );
+    if (a === "report") return report(p.month, user.teacher);
+    if (["ledger", "receipt", "saveReceipt"].includes(a))
+      return payments(a, p, user);
     if (a === "schedule")
       return {
         today: today(),
@@ -657,13 +822,26 @@ CREATE TABLE IF NOT EXISTS sms(id INTEGER PRIMARY KEY,phone TEXT,body TEXT,state
     if (a === "code" || a === "book") {
       const rows = quote(p),
         phone = phoneOf(p),
-        name = str(p.name);
+        firstName = str(p.firstName, 40),
+        lastName = str(p.lastName, 60),
+        name = firstName + " " + lastName,
+        email = str(p.email, 150).toLowerCase();
+      check(
+        /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email),
+        "Podaj poprawny adres e-mail.",
+      );
+      const prior = one("SELECT name FROM clients WHERE phone=?", phone);
+      check(
+        !prior || plain(prior.name) === plain(name),
+        "Ten telefon ma już przypisaną inną osobę. Sprawdź imię i nazwisko lub zmień numer.",
+      );
       check(
         rows.every((c) => c.free > 0),
         "Brak miejsc lub zajęć. Skróć serię albo wybierz inny termin.",
       );
       const stamp = JSON.stringify([
         name,
+        email,
         phone,
         rows.map(({ free, ...c }) => c),
       ]);
@@ -711,6 +889,18 @@ CREATE TABLE IF NOT EXISTS sms(id INTEGER PRIMARY KEY,phone TEXT,body TEXT,state
           phone,
           today().slice(0, 7),
         );
+      run(
+        "INSERT OR REPLACE INTO client_names VALUES(?,?,?)",
+        phone,
+        firstName,
+        lastName,
+      );
+      run(
+        "INSERT OR REPLACE INTO addresses VALUES(?,?,?)",
+        "c:" + phone,
+        email,
+        phone,
+      );
       for (const c of rows)
         run(
           "INSERT INTO bookings(cid,phone,secret) VALUES(?,?,?)",
@@ -772,24 +962,20 @@ CREATE TABLE IF NOT EXISTS sms(id INTEGER PRIMARY KEY,phone TEXT,body TEXT,state
       check(typeof p.q === "string" && p.q.length <= 100);
       const q = plain(p.q).replace(/\s+/g, "");
       const phoneQuery = q.replace(/^\+48/, "").replace(/-/g, "");
-      const clients = admin
-        ? query("SELECT name,phone FROM clients")
-        : query(
-            "SELECT DISTINCT name,phone FROM clients JOIN bookings USING(phone) JOIN classes ON cid=classes.id WHERE teacher=? AND cancelled=0",
-            user.teacher,
-          );
-      if (!live && !admin) {
-        const sample = one(
-          "SELECT name,phone FROM clients WHERE name='Test lokalny' AND phone='000000000'",
-        );
-        if (sample && !clients.some((c) => c.phone === sample.phone))
-          clients.push(sample);
-      }
+      const clients = query(
+        `SELECT u.name,u.phone,n.firstName,n.lastName,coalesce(a.email,'') email
+        FROM clients u JOIN client_names n ON u.phone=n.phone LEFT JOIN addresses a ON a.person='c:'||u.phone
+        WHERE ? IS NULL OR EXISTS (SELECT 1 FROM bookings b JOIN classes c ON c.id=b.cid
+        WHERE b.phone=u.phone AND c.teacher=? AND b.cancelled=0)`,
+        user.teacher,
+        user.teacher,
+      );
       return clients
         .sort((a, b) => a.name.localeCompare(b.name, "pl"))
         .filter(
           (c) =>
             plain(c.name).replace(/\s+/g, "").includes(q) ||
+            plain(c.email).includes(q) ||
             (phoneQuery && c.phone.includes(phoneQuery)),
         )
         .slice(0, 10);
@@ -809,7 +995,7 @@ CREATE TABLE IF NOT EXISTS sms(id INTEGER PRIMARY KEY,phone TEXT,body TEXT,state
         today: today(),
         demo: !live,
         pilot,
-        report: admin ? report(today().slice(0, 7)) : null,
+        report: report(today().slice(0, 7), user.teacher),
         rows: query(select + "ORDER BY start").filter(
           (c) => admin || c.teacher === user.teacher,
         ),
@@ -824,7 +1010,7 @@ CREATE TABLE IF NOT EXISTS sms(id INTEGER PRIMARY KEY,phone TEXT,body TEXT,state
       check(admin || user.teacher === c.teacher);
       if (a === "people")
         return query(
-          "SELECT b.id bid,name,b.phone,b.attendance FROM bookings b JOIN clients USING(phone) WHERE cid=? AND cancelled=0",
+          ledger + "WHERE b.cid=? AND b.cancelled=0 ORDER BY b.id",
           c.id,
         );
       const b = one(joined + "WHERE cid=? AND b.id=?", c.id, num(p.bid, 1e9));
@@ -840,7 +1026,6 @@ CREATE TABLE IF NOT EXISTS sms(id INTEGER PRIMARY KEY,phone TEXT,body TEXT,state
     check(admin, "Dostęp tylko dla studia.");
     if (
       [
-        "report",
         "inbox",
         "address",
         "budget",
@@ -851,9 +1036,7 @@ CREATE TABLE IF NOT EXISTS sms(id INTEGER PRIMARY KEY,phone TEXT,body TEXT,state
     )
       return communication(a, p);
     if (a === "history")
-      return query(
-        "SELECT name,phone,title,start,teacher,cancelled FROM bookings JOIN clients USING(phone) JOIN classes ON cid=classes.id ORDER BY name,phone,start DESC",
-      );
+      return query(ledger + "ORDER BY u.name,b.phone,c.start DESC");
     if (a === "create") {
       create(p);
       return {};
@@ -911,6 +1094,16 @@ CREATE TABLE IF NOT EXISTS sms(id INTEGER PRIMARY KEY,phone TEXT,body TEXT,state
             ),
             "W tym czasie sala jest zajęta. Wybierz inny termin.",
           );
+          if (
+            teacher !== c.teacher ||
+            date.slice(0, 7) !== c.start.slice(0, 7) ||
+            /nidr/i.test(title)
+          ) {
+            check(
+              !one(ledger + "WHERE b.cid=? AND r.kind='pass'", c.id),
+              "Ten termin jest powiązany z karnetem. Najpierw skoryguj rozliczenie karnetu.",
+            );
+          }
           run(
             "UPDATE classes SET title=?,start=?,minutes=?,teacher=?,cap=? WHERE id=?",
             title,
@@ -966,11 +1159,11 @@ CREATE TABLE IF NOT EXISTS sms(id INTEGER PRIMARY KEY,phone TEXT,body TEXT,state
 
   reminders();
   save();
-  return async function api(action, p = {}) {
+  return async function api(action, p = {}, profile) {
     if (saved !== localStorage.getItem(key))
       throw Error("Grafik zmieniono w innej karcie. Odśwież stronę.");
     const version = one("SELECT total_changes() n").n;
-    const result = tx(() => handle(action, p));
+    const result = tx(() => handle(action, p, profile));
     if (one("SELECT total_changes() n").n !== version) save();
     return result;
   };

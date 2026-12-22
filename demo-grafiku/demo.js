@@ -1,5 +1,7 @@
 import { openDemo, resetDemo } from "./store.js";
-let api;
+import { paymentTools } from "./payments.js";
+let api,
+  profile = "studio";
 const $ = (s) => document.querySelector(s),
   main = $("main"),
   dlg = $("dialog"),
@@ -35,20 +37,98 @@ const input = (title, name, type = "text", value = "", attrs = "required") =>
   `<label>${title}<input type="${type}" name="${name}" value="${esc(value)}" ${attrs}></label>`;
 const submit = (text) => `<button class="primary">${text}</button>`;
 const fields = () =>
+  '<div class="name-fields">' +
   input(
-    "Imię i nazwisko",
-    "name",
+    "Imię",
+    "firstName",
     "text",
     "",
-    'required maxlength="48" autocomplete="off"',
+    "required maxlength=40 autocomplete=off",
   ) +
+  input(
+    "Nazwisko",
+    "lastName",
+    "text",
+    "",
+    "required maxlength=60 autocomplete=off",
+  ) +
+  "</div>" +
   input(
     "Numer telefonu (+48)",
     "phone",
     "tel",
     "",
-    'required autocomplete="off" placeholder="000 000 000"',
+    "required autocomplete=off placeholder='000 000 000'",
+  ) +
+  input(
+    "E-mail",
+    "email",
+    "email",
+    "",
+    "required maxlength=150 autocomplete=off placeholder='imie@example.org'",
   );
+const contactsKey = "omshala.demo.savedContacts.v1";
+const sample = {
+  firstName: "Test",
+  lastName: "lokalny",
+  phone: "000000000",
+  email: "demo0@example.org",
+};
+function fillContact(f, person) {
+  for (const k of Object.keys(sample)) f.elements[k].value = person?.[k] || "";
+}
+function savedPicker(f) {
+  const people = JSON.parse(localStorage.getItem(contactsKey) || "[]");
+  const select = f.elements.saved,
+    remove = $("#forget");
+  function display() {
+    select.replaceChildren(
+      new Option("Wpisz nowe dane", "new"),
+      ...people.map(
+        (p, i) =>
+          new Option(
+            p.firstName + " " + p.lastName + " · " + p.phone.slice(-3),
+            String(i),
+          ),
+      ),
+      new Option("Dane przykładowe", "sample"),
+    );
+    select.value = people.length ? "0" : "sample";
+    select.onchange();
+  }
+  select.onchange = () => {
+    const p = people[select.value];
+    fillContact(f, p || (select.value === "sample" ? sample : null));
+    remove.hidden = !p;
+    f.elements.remember.checked = !!p;
+  };
+  remove.onclick = () => {
+    if (
+      !confirm(
+        "Usunąć te dane z listy na tym urządzeniu? Istniejące zapisy pozostaną w grafiku.",
+      )
+    )
+      return;
+    people.splice(Number(select.value), 1);
+    localStorage.setItem(contactsKey, JSON.stringify(people));
+    display();
+  };
+  display();
+}
+function rememberPerson(p) {
+  if (!p.remember) return;
+  const phone = p.phone.replace(/[ -]/g, "").replace(/^(\+?48)(?=\d{9}$)/, "");
+  const people = JSON.parse(localStorage.getItem(contactsKey) || "[]").filter(
+    (x) => x.phone !== phone,
+  );
+  people.unshift({
+    phone,
+    firstName: p.firstName.trim(),
+    lastName: p.lastName.trim(),
+    email: p.email.trim(),
+  });
+  localStorage.setItem(contactsKey, JSON.stringify(people));
+}
 const formData = (f) => {
   const p = Object.fromEntries(new FormData(f));
   for (const k of ["minutes", "cap"]) if (k in p) p[k] = Number(p[k]);
@@ -228,7 +308,9 @@ function calendar() {
       .querySelector(".bar")
       .insertAdjacentHTML(
         "afterend",
-        '<p class="tip">Wybierz zajęcia, aby je edytować lub sprawdzić obecność.</p>',
+        staffMode
+          ? '<p class="tip">Wybierz zajęcia, aby je edytować, sprawdzić obecność lub wpłaty.</p>'
+          : '<p class="tip">Wybierz swoje zajęcia, aby sprawdzić listę obecności i wpłaty.</p>',
       );
 }
 function render() {
@@ -302,12 +384,11 @@ function lookup(f) {
     ++serial;
     out.replaceChildren();
     details.hidden = false;
-    f.elements.name.value = c?.name || "";
-    f.elements.phone.value = c?.phone || "";
+    fillContact(f, c);
     q.value = "";
     newClient.hidden = true;
     $("#picked").textContent = c ? "Wybrany klient" : "Nowy klient";
-    if (!c) f.elements.name.focus();
+    if (!c) f.elements.firstName.focus();
   }
   newClient.onclick = () => edit();
   q.oninput = async () => {
@@ -315,7 +396,7 @@ function lookup(f) {
     out.textContent = "Szukam…";
     details.hidden = true;
     newClient.hidden = false;
-    f.elements.name.value = f.elements.phone.value = "";
+    fillContact(f, null);
     const results = await api("search", { q: q.value });
     if (v !== serial || !f.isConnected || !results) return;
     out.replaceChildren();
@@ -366,23 +447,20 @@ async function choose(id, manual = false) {
             "lookup",
             "search",
             "",
-            "autocomplete=off placeholder='Imię, nazwisko lub telefon'",
+            "autocomplete=off placeholder='Imię, nazwisko, telefon lub e-mail'",
           ) +
           '<div id="matches" aria-live="polite"></div><button id="newClient" type="button">+ Nowy klient</button><div id="clientData" hidden><b id="picked"></b>'
-        : "") +
+        : '<div class="saved-picker"><label>Dane uczestnika<select name="saved"></select></label><button type="button" id="forget" hidden>Usuń z listy</button></div>') +
       fields() +
-      (manual ? "</div>" : "") +
-      "<small>Użyj fikcyjnych danych. Kod pojawi się na ekranie.</small>" +
+      (manual
+        ? "</div>"
+        : '<label class="line"><input type="checkbox" name="remember">Zapamiętaj na tym urządzeniu</label><small>Lista jest dostępna dla osób korzystających z tej przeglądarki. Użyj fikcyjnych danych. Kod pojawi się na ekranie.</small>') +
       submit(manual ? "Dodaj uczestnika" : "Pokaż kod testowy") +
       "</form>",
   );
   const f = $("#reserve");
   if (manual) lookup(f);
-
-  if (!manual) {
-    f.elements.name.value = "Test lokalny";
-    f.elements.phone.value = "000000000";
-  }
+  else savedPicker(f);
   let version = 0;
   async function preview() {
     const v = ++version;
@@ -464,6 +542,13 @@ async function choose(id, manual = false) {
           btn("Moje zapisy", "mine") +
           btn("Wróć do grafiku", "back", "", "primary"),
       );
+      try {
+        rememberPerson(p);
+      } catch {
+        warn(
+          "Zapis potwierdzony, ale nie udało się zapamiętać danych w przeglądarce.",
+        );
+      }
       await load();
     };
   };
@@ -483,9 +568,31 @@ async function mine() {
           : "")
       : "<p>Nie masz jeszcze nadchodzących rezerwacji.</p>");
 }
-const teacherField = (t) =>
-  input("Prowadzi", "teacher", "text", t, 'required list="teachers"') +
-  '<datalist id="teachers"><option>Kaja</option><option>Rafał</option></datalist>';
+function teacherField(t) {
+  const list = [
+    ...new Set(
+      [
+        ...state.staff.map((x) => x.teacher),
+        ...state.rows.map((x) => x.teacher),
+        t,
+      ].filter(Boolean),
+    ),
+  ];
+  return (
+    '<label>Prowadzi<select name="teacher" required>' +
+    list
+      .map(
+        (name) =>
+          "<option " +
+          (name === t ? "selected" : "") +
+          ">" +
+          esc(name) +
+          "</option>",
+      )
+      .join("") +
+    "</select></label>"
+  );
+}
 const capacity = (n) =>
   input("Limit miejsc", "cap", "number", n, 'required min="1" max="100"');
 
@@ -507,7 +614,7 @@ function home() {
   return `<div class="overview"><div><h3>${first === state.today ? "Dzisiaj" : first ? "Najbliższe zajęcia" : "Dzisiaj"}</h3><small>${fmt(first || state.today)}</small>
  ${classes.map((c) => btn("<b>" + c.start.slice(11) + "</b><span>" + esc(c.title) + " · " + esc(c.teacher) + "</span><b>" + (c.cap - c.free) + "/" + c.cap + "</b>", "manage", c.id, "todayRow")).join("") || "<p>Brak zaplanowanych zajęć.</p>"}</div>
  <div><div class="line"><h3>${monthName(state.today.slice(0, 7))}</h3>${btn("Pełny raport →", "nav", "report")}</div><div class="tiles">
- ${tile("Rezerwacje", r.booked, r.scheduled + " zajęć w grafiku") + tile("Obłożenie", pct(r.taken, r.capacity), r.ended + " zakończonych zajęć") + tile("Obecności", r.present, r.missing + " do oznaczenia") + tile("SMS · szacunek", money(r.usage.cost), r.usage.parts + " części · " + r.errors + " problemów")}</div></div></div>`;
+ ${tile("Rezerwacje", r.booked, r.scheduled + " zajęć w grafiku") + tile("Obłożenie", pct(r.taken, r.capacity), r.ended + " zakończonych zajęć") + tile("Obecności", r.present, r.missing + " do oznaczenia") + (staffMode ? tile("SMS · szacunek", money(r.usage.cost), r.usage.parts + " części · " + r.errors + " problemów") : tile("Uczestnicy", r.participants, "Różne osoby w miesiącu"))}</div></div></div>`;
 }
 async function monthly() {
   period ??= state.today.slice(0, 7);
@@ -516,7 +623,7 @@ async function monthly() {
   if (tab !== "report" || m !== period || !r) return;
   $("#workspace").innerHTML =
     `<div class="bar"><h2>Podsumowanie miesiąca</h2>${input("Miesiąc", "period", "month", m)}</div>
- <div class="tiles">${tile("Zajęcia w grafiku", r.scheduled, r.ended + " zakończonych · " + r.off + " odwołanych") + tile("Rezerwacje", r.booked, r.cancelled + " anulowanych zapisów") + tile("Obłożenie", pct(r.taken, r.capacity), r.taken + " z " + r.capacity + " mat") + tile("Nowi klienci", r.clients, "Od uruchomienia raportów") + tile("Obecni", r.present, "Nieobecni: " + r.absent) + tile("Frekwencja", pct(r.present, r.present + r.absent), r.missing + " do oznaczenia") + tile("SMS · szacunek", money(r.usage.cost), r.usage.messages + " wiadomości · " + r.usage.parts + " części") + tile("Problemy z wysyłką", r.errors, "Błędy, blokady lub niepewny wynik")}</div>
+ <div class="tiles">${tile("Zajęcia w grafiku", r.scheduled, r.ended + " zakończonych · " + r.off + " odwołanych") + tile("Rezerwacje", r.booked, r.cancelled + " anulowanych zapisów") + tile("Obłożenie", pct(r.taken, r.capacity), r.taken + " z " + r.capacity + " mat") + tile("Uczestnicy", r.participants, "Różne osoby w miesiącu") + tile("Obecni", r.present, "Nieobecni: " + r.absent) + tile("Frekwencja", pct(r.present, r.present + r.absent), r.missing + " do oznaczenia") + (staffMode ? tile("SMS · szacunek", money(r.usage.cost), r.usage.messages + " wiadomości · " + r.usage.parts + " części") + tile("Problemy z wysyłką", r.errors, "Błędy, blokady lub niepewny wynik") + tile("Nowi klienci", r.clients, "Pierwsza rezerwacja w tym miesiącu") : "")}</div>
  <article class="breakdown"><h3>Obłożenie według prowadzących</h3>${
    Object.entries(r.groups)
      .map(
@@ -525,7 +632,7 @@ async function monthly() {
      )
      .join("") || "<p>Brak zakończonych zajęć w tym miesiącu.</p>"
  }</article>
- <small>Rezerwacje i anulowania według daty zajęć. Obłożenie dotyczy zakończonych zajęć. Frekwencja uwzględnia tylko oznaczone osoby. Koszt SMS wynika z ustawionej stawki i liczby części. ${state.demo ? "W demo opłata wynosi 0 zł." : ""}</small>
+ <small>Rezerwacje i anulowania według daty zajęć. Obłożenie dotyczy zakończonych zajęć. Frekwencja uwzględnia tylko oznaczone osoby. ${staffMode ? "Koszt SMS wynika z ustawionej stawki i liczby części. W demo opłata wynosi 0 zł." : ""}</small>
  <h3>Listy obecności</h3>${
    state.rows
      .filter(
@@ -558,35 +665,43 @@ async function panel() {
   state = data;
   staffMode = !data.user.teacher;
   panelDate ??= initialDate(data);
-  if (!staffMode) tab = "home";
+
   main.innerHTML =
     '<div class="bar"><h2>' +
-    esc(data.user.teacher || "Panel studia") +
+    (staffMode
+      ? "Panel studia"
+      : esc(data.user.teacher) +
+        (profile === "kaja"
+          ? " <small>Instruktorka jogi</small>"
+          : " <small>Instruktor jogi</small>")) +
     '</h2><div class="line">' +
     (staffMode ? btn("+ Dodaj zajęcia", "create", "", "primary") : "") +
     "</div></div>" +
-    (staffMode
-      ? '<div class="line tabs">' +
-        [
-          ["calendar", "Grafik"],
-          ["home", "Pulpit"],
-          ["report", compact.matches ? "Raport" : "Podsumowanie miesiąca"],
-          ["comm", compact.matches ? "Wiadomości" : "Centrum komunikacji"],
-        ]
-          .map(([key, title]) =>
-            btn(title, "nav", key, tab === key ? "active" : ""),
-          )
-          .join("") +
-        btn("Klienci", "history") +
-        btn(compact.matches ? "SMS" : "Powiadomienia SMS", "settings") +
-        "</div>"
-      : "") +
+    ('<div class="line tabs">' +
+      [
+        ["calendar", "Grafik"],
+        ["payments", "Płatności"],
+        ["home", "Pulpit"],
+        ["report", compact.matches ? "Raport" : "Podsumowanie miesiąca"],
+        ["comm", compact.matches ? "Wiadomości" : "Centrum komunikacji"],
+      ]
+        .filter(([key]) => staffMode || key !== "comm")
+        .map(([key, title]) =>
+          btn(title, "nav", key, tab === key ? "active" : ""),
+        )
+        .join("") +
+      (staffMode
+        ? btn("Klienci", "history") +
+          btn(compact.matches ? "SMS" : "Powiadomienia SMS", "settings")
+        : "") +
+      "</div>") +
     '<div id="workspace"></div>';
 
+  if (tab === "payments") return billing.show();
   if (tab === "report") return monthly();
   if (tab === "comm") return center();
   $("#workspace").innerHTML =
-    (staffMode && tab === "home" ? home() : "") + '<div id="calendar"></div>';
+    (tab === "home" ? home() : "") + '<div id="calendar"></div>';
   calendar();
 }
 const option = (v, name) =>
@@ -914,7 +1029,9 @@ async function manage(id) {
               esc(b.name) +
               "<small>" +
               esc(b.phone) +
+              (b.email ? " · " + esc(b.email) : "") +
               "</small>" +
+              billing.badge(b) +
               (canMark
                 ? '<label>Obecność<select data-bid="' +
                   b.bid +
@@ -971,7 +1088,7 @@ async function historyView() {
   const rows = await api("history");
   modal(
     "<h2>Klienci</h2>" +
-      input("Szukaj po nazwisku lub telefonie", "search", "search") +
+      input("Szukaj po nazwisku, telefonie lub e-mailu", "search", "search") +
       '<div id="clients"></div>',
   );
   const filter = () => {
@@ -984,7 +1101,7 @@ async function historyView() {
         .replace(/[\u0300-\u036f\s-]/g, "")
         .replace(/^\+48/, "");
     for (const b of rows) {
-      const key = b.name + " · " + b.phone;
+      const key = b.name + " · " + b.phone + (b.email ? " · " + b.email : "");
       if (!normalize(key).includes(normalize($("[name=search]").value)))
         continue;
       groups.set(
@@ -1008,12 +1125,25 @@ async function historyView() {
   $("[name=search]").oninput = filter;
   filter();
 }
+const billing = paymentTools({
+  api: (a, p) => api(a, p),
+  state: () => state,
+  esc,
+  money,
+  fmt,
+  modal,
+  dlg,
+  manage,
+  btn,
+  warn,
+});
 document.onclick = async (e) => {
   const b = e.target.closest("[data-action]");
   if (!b) return;
   const { action: a, id: key } = b.dataset,
     id = Number(key);
 
+  if (a === "payment") return billing.edit(id, dlg.open ? current : null);
   if (a === "mine" || a === "back") {
     dlg.close();
     return switchView(a === "mine" ? "zapisy" : "klient");
@@ -1097,17 +1227,18 @@ document.onclick = async (e) => {
 };
 
 async function switchView(view) {
-  const studio = view === "studio";
+  profile = view === "zapisy" ? "klient" : view;
+  billing.reset();
+  period = null;
   for (const b of document.querySelectorAll("[data-profile]"))
-    b.setAttribute(
-      "aria-pressed",
-      String((b.dataset.profile === "studio") === studio),
-    );
+    b.setAttribute("aria-pressed", String(b.dataset.profile === profile));
   history.replaceState(null, "", "#" + view);
   tab = "calendar";
   sub = "write";
   target = "";
-  if (studio) return panel();
+  if (profile === "kaja") tab = "payments";
+  if (profile === "rafal") tab = "home";
+  if (profile !== "klient") return panel();
   staffMode = false;
   if (view === "zapisy") return mine();
   if (!state || panelDate < state.today) panelDate = null;
@@ -1118,19 +1249,22 @@ $("#reset-demo").onclick = () => {
     confirm(
       "Przywrócić przykładowy grafik i usunąć zmiany demo z tej przeglądarki?",
     )
-  )
+  ) {
+    localStorage.removeItem(contactsKey);
     resetDemo();
+  }
 };
 async function start() {
   try {
-    api = await openDemo();
+    const call = await openDemo();
+    api = (action, p) => call(action, p, profile);
     for (const button of document.querySelectorAll("[data-profile]")) {
       button.disabled = false;
       button.onclick = () => switchView(button.dataset.profile);
     }
     const route = () =>
       switchView(
-        ["klient", "zapisy"].includes(location.hash.slice(1))
+        ["klient", "zapisy", "kaja", "rafal"].includes(location.hash.slice(1))
           ? location.hash.slice(1)
           : "studio",
       );
