@@ -14,14 +14,25 @@ main {
   padding-top: 64px;
 }
 .rental-hero {
-  min-height: clamp(455px, 64vh, 720px);
-  background:
-    linear-gradient(90deg, #f9f8ed9c, #f9f8edc2 48%, #f9f8ed75),
-    url("/assets/images/hero-video-poster.webp") center 55% / cover;
   display: grid;
-  place-items: center;
-  text-align: center;
-  padding: 56px 22px;
+  grid-template-columns: 1.15fr 1fr;
+  max-width: 1280px;
+  margin: auto;
+  padding: clamp(36px, 5vw, 68px) 5%;
+  align-items: center;
+  gap: 6%;
+}
+.rental-hero img {
+  grid-area: 1/2;
+  width: 100%;
+  height: auto;
+  border-radius: 48% 48% 24px 24px / 36% 36% 24px 24px;
+}
+.rental-hero div {
+  grid-area: 1/1;
+}
+.rental-hero p {
+  margin-left: 0;
 }
 h1,
 h2,
@@ -32,7 +43,7 @@ h3 {
   color: var(--om-ink);
 }
 h1 {
-  font-size: clamp(48px, 7vw, 98px);
+  font-size: clamp(48px, 6.35vw, 88px);
   margin: 18px 0;
 }
 h3 {
@@ -77,11 +88,11 @@ p {
   font-size: 18px;
   line-height: 1;
 }
-.room,
-#termin {
+.room {
   max-width: 1280px;
   margin: auto;
-  padding: clamp(54px, 7vw, 100px) 5%;
+  padding: clamp(52px, 6vw, 88px) 5%;
+  border-top: 1px solid #00454124;
 }
 .intro {
   text-align: center;
@@ -105,20 +116,19 @@ p {
   font: 22px var(--om-serif);
 }
 #termin {
-  display: grid;
-  grid-template-columns: 0.9fr 1.1fr;
-  align-items: center;
-  gap: 8%;
-  padding-top: 0;
+  padding: clamp(56px, 7vw, 100px) 6%;
+  text-align: center;
+  background:
+    linear-gradient(90deg, #f9f8edb5, #f9f8edd9 48%, #f9f8eda8),
+    url("/assets/images/hero-video-poster.webp") center 55% / cover;
 }
-#termin img {
-  width: 100%;
-  aspect-ratio: 1;
-  object-fit: cover;
-  border-radius: 24px;
+#termin h2 {
+  max-width: 23ch;
+  margin-inline: auto;
 }
-#termin p {
-  margin-left: 0;
+#termin p:not(.eyebrow) {
+  color: #193d38;
+  max-width: 50ch;
 }
 .fb {
   display: inline-block;
@@ -132,7 +142,7 @@ p {
 }
 @media (max-width: 800px) {
   .features,
-  #termin {
+  .rental-hero {
     grid-template-columns: 1fr;
     gap: 30px;
   }
@@ -144,11 +154,28 @@ p {
     margin-top: 34px;
   }
   .rental-hero {
-    min-height: 440px;
+    padding: 34px 7% 42px;
+    text-align: center;
   }
-  #termin img {
-    aspect-ratio: 1.55;
+  .rental-hero img,
+  .rental-hero div {
+    grid-area: auto;
   }
+  .rental-hero div {
+    grid-row: 1;
+  }
+  .rental-hero img {
+    max-width: 420px;
+    justify-self: center;
+  }
+  .rental-hero p {
+    margin-inline: auto;
+  }
+  #termin .cta,
+  .fb {
+    margin-inline: 8px;
+  }
+
   .features p {
     max-width: none;
   }

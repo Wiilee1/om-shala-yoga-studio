@@ -253,6 +253,13 @@
     };
   </script>
   <style>
+    /* The original wordmark occupies the upper right of the studio's cover. */
+    .ola-mark {
+      display: block;
+      width: min(90%, 300px);
+      aspect-ratio: 382/185;
+      background: url("/assets/images/ola-la-face.jpg") 80.48% 17.30% / 220.68% auto no-repeat;
+    }
     /* Wskaźnik pozycji w harmonogramie */
     .sched-col-active-head {
       border-bottom: 3px solid #e0b084 !important;
@@ -288,7 +295,7 @@
   <nav class="om-nav" aria-label="Menu główne" id="om-menu">
     <details><summary>O studiu</summary><div><a href="#o-studiu">O nas</a><a href="#nauczyciele">Prowadzący</a><a href="#regulamin">Zasady</a></div></details>
     <a href="#o-studiu" class="om-small">O nas</a><a href="#nauczyciele" class="om-small">Prowadzący</a><a href="#regulamin" class="om-small">Zasady</a>
-    <a href="#harmonogram">Harmonogram</a><a href="/wynajem-sali/">Wynajem sali</a><a href="/sklep.html">Sklep</a><a href="#po-sasiedzku">Po sąsiedzku</a><a href="#kontakt">Kontakt</a>
+    <a href="#harmonogram">Harmonogram</a><a href="/wynajem-sali/">Wynajem sali</a><a href="/sklep.html">Sklep</a><a href="#kontakt">Kontakt</a><a href="#po-sasiedzku">Po sąsiedzku</a>
     <a class="om-small" href="https://www.facebook.com/omshalajoga/" target="_blank" rel="noopener noreferrer">Facebook</a><a class="om-small" href="https://www.instagram.com/omshalajoga/" target="_blank" rel="noopener noreferrer">Instagram</a>
   </nav>
   <div class="om-actions"><a class="om-link" href="https://zarezerwuj.pl/om-shala-joga/" target="_blank" rel="noopener noreferrer">Zapisz się ↗</a>
@@ -1296,42 +1303,6 @@
       </div>
     </section>
 
-    <section id="po-sasiedzku" aria-labelledby="neighbor-title" class="scroll-mt-16 bg-[#e5f3ef] text-[#004541] px-5 py-16 lg:py-24">
-      <div class="max-w-6xl mx-auto">
-        <div class="text-center max-w-2xl mx-auto mb-10">
-          <p class="text-[11px] tracking-[.22em] font-semibold uppercase text-[#7e5713] mb-4">Jawor &nbsp; · &nbsp; Chopina 13/11</p>
-          <h2 id="neighbor-title" class="font-serif text-[38px] sm:text-[52px] leading-tight tracking-tight">Po sąsiedzku</h2>
-          <p class="text-sm sm:text-base leading-relaxed mt-4 text-on-surface-variant">W tej samej kamienicy co Om Shala spotkasz też Ewę i Aleksandrę. Poznaj dwa gabinety, które z przyjemnością polecamy.</p>
-        </div>
-        <div class="grid md:grid-cols-2 gap-5 lg:gap-8">
-          <article class="rounded-3xl bg-[#f7fcfa] p-7 sm:p-10 flex flex-col">
-            <div class="flex items-center justify-between mb-4">
-              <p class="text-xs tracking-[.14em] font-medium uppercase text-[#7e5713]">Gabinet Terapii i Masażu</p>
-              <svg aria-hidden="true" class="shrink-0 ml-3 w-12 h-12 text-[#94733c]" viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M10 47C19 36 27 27 41 16M19 36C7 17 35 14 48 6c-2 23-8 39-29 30ZM28 28l1-9m-6 14 14-1"/></svg>
-            </div>
-            <h3 class="font-serif text-4xl sm:text-[44px] tracking-tight">Eden</h3>
-            <p class="mt-4 mb-8 text-sm sm:text-base leading-relaxed text-on-surface-variant">Ewa Mroczek zajmuje się fizjoterapią i masażem. W jej gabinecie możesz umówić się między innymi na masaż twarzy Gua Sha.</p>
-            <div class="mt-auto flex flex-wrap gap-3 text-sm font-medium">
-              <a class="rounded-full border border-[#004541]/30 px-5 py-3 hover:bg-primary hover:text-white transition-colors" href="https://www.facebook.com/p/Eden-Gabinet-Terapii-i-Masa%C5%BCu-61591516422796/" target="_blank" rel="noopener noreferrer" aria-label="Eden na Facebooku">Facebook ↗</a>
-              <a class="rounded-full border border-[#004541]/30 px-5 py-3 hover:bg-primary hover:text-white transition-colors" href="https://www.instagram.com/eden.gabinet/" target="_blank" rel="noopener noreferrer" aria-label="Eden na Instagramie">Instagram ↗</a>
-            </div>
-          </article>
-          <article class="rounded-3xl bg-[#f7fcfa] p-7 sm:p-10 flex flex-col">
-            <div class="flex items-center justify-between mb-4">
-              <p class="text-xs tracking-[.14em] font-medium uppercase text-[#7e5713]">Studio Masażu Relaksacyjnego</p>
-              <svg aria-hidden="true" class="shrink-0 ml-3 w-12 h-12 text-[#94733c]" viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M28 46C14 35 15 21 28 8c13 13 14 27 0 38ZM28 46C12 46 7 34 5 20c6 0 11 3 14 6M28 46c16 0 21-12 23-26-6 0-11 3-14 6M28 46V27"/></svg>
-            </div>
-            <h3 class="font-serif text-4xl sm:text-[44px] tracking-tight">Olalaface</h3>
-            <p class="mt-4 mb-8 text-sm sm:text-base leading-relaxed text-on-surface-variant">Aleksandra Fiediurek zaprasza na japoński masaż twarzy Kobido Tape oraz ajurwedyjskie masaże ciała. Zajrzyj do niej, jeśli szukasz chwili na odpoczynek.</p>
-            <div class="mt-auto flex flex-wrap gap-3 text-sm font-medium">
-              <a class="rounded-full border border-[#004541]/30 px-5 py-3 hover:bg-primary hover:text-white transition-colors" href="https://www.facebook.com/profile.php?id=100083635653867" target="_blank" rel="noopener noreferrer" aria-label="Olalaface na Facebooku">Facebook ↗</a>
-              <a class="rounded-full border border-[#004541]/30 px-5 py-3 hover:bg-primary hover:text-white transition-colors" href="https://www.instagram.com/olalaface/" target="_blank" rel="noopener noreferrer" aria-label="Olalaface na Instagramie">Instagram ↗</a>
-            </div>
-          </article>
-        </div>
-      </div>
-    </section>
-
     <!-- =======================================================================
          LOKALIZACJA I KONTAKT
          ======================================================================= -->
@@ -1421,6 +1392,46 @@
       </div>
     </section>
 
+    <section id="po-sasiedzku" aria-labelledby="neighbor-title" class="scroll-mt-16 bg-[#e5f3ef] text-[#004541] px-5 py-16 lg:py-24">
+      <div class="max-w-6xl mx-auto">
+        <div class="text-center max-w-2xl mx-auto mb-10">
+          <p class="text-[11px] tracking-[.22em] font-semibold uppercase text-[#7e5713] mb-4">Jawor &nbsp; · &nbsp; Chopina 13/11</p>
+          <h2 id="neighbor-title" class="font-serif text-[38px] sm:text-[52px] leading-tight tracking-tight">Po sąsiedzku</h2>
+          <p class="text-sm sm:text-base leading-relaxed mt-4 text-on-surface-variant">W tej samej kamienicy co Om Shala spotkasz też Ewę i Aleksandrę. Poznaj dwa gabinety, które z przyjemnością polecamy.</p>
+        </div>
+        <div class="grid md:grid-cols-2 gap-5 lg:gap-8">
+          <article class="rounded-3xl overflow-hidden bg-[#f7fcfa] flex flex-col">
+            <div class="h-40 sm:h-48 flex items-center justify-center bg-[#fef7ef]">
+              <img src="/assets/images/eden-logo.jpg" width="1149" height="1369" loading="lazy" decoding="async" alt="Logo Eden" class="h-full w-auto" />
+            </div>
+            <div class="p-6 sm:p-9 flex flex-col flex-1">
+            <p class="text-xs tracking-[.14em] font-medium uppercase text-[#7e5713] mb-3">Gabinet Terapii i Masażu</p>
+            <h3 class="font-serif text-4xl sm:text-[44px] tracking-tight">Eden</h3>
+            <p class="mt-4 mb-8 text-sm sm:text-base leading-relaxed text-on-surface-variant">Ewa Mroczek zajmuje się fizjoterapią i masażem. W jej gabinecie możesz umówić się między innymi na masaż twarzy Gua Sha.</p>
+            <div class="mt-auto flex flex-wrap gap-3 text-sm font-medium">
+              <a class="rounded-full border border-[#004541]/30 px-4 py-3 hover:bg-primary hover:text-white transition-colors" href="https://www.facebook.com/p/Eden-Gabinet-Terapii-i-Masa%C5%BCu-61591516422796/" target="_blank" rel="noopener noreferrer" aria-label="Eden na Facebooku">Facebook ↗</a>
+              <a class="rounded-full border border-[#004541]/30 px-4 py-3 hover:bg-primary hover:text-white transition-colors" href="https://www.instagram.com/eden.gabinet/" target="_blank" rel="noopener noreferrer" aria-label="Eden na Instagramie">Instagram ↗</a>
+            </div>
+            </div>
+          </article>
+          <article class="rounded-3xl overflow-hidden bg-[#f7fcfa] flex flex-col">
+            <div class="h-40 sm:h-48 flex items-center justify-center bg-[#a35d67]">
+              <span role="img" aria-label="Logo Ola La Face" class="ola-mark"></span>
+            </div>
+            <div class="p-6 sm:p-9 flex flex-col flex-1">
+            <p class="text-xs tracking-[.14em] font-medium uppercase text-[#7e5713] mb-3">Studio Masażu Relaksacyjnego</p>
+            <h3 class="font-serif text-4xl sm:text-[44px] tracking-tight">Ola La Face</h3>
+            <p class="mt-4 mb-8 text-sm sm:text-base leading-relaxed text-on-surface-variant">Aleksandra Fiediurek zaprasza na japoński masaż twarzy Kobido Tape oraz ajurwedyjskie masaże ciała. Zajrzyj do niej, jeśli szukasz chwili na odpoczynek.</p>
+            <div class="mt-auto flex flex-wrap gap-3 text-sm font-medium">
+              <a class="rounded-full border border-[#004541]/30 px-4 py-3 hover:bg-primary hover:text-white transition-colors" href="https://www.facebook.com/profile.php?id=100083635653867" target="_blank" rel="noopener noreferrer" aria-label="Ola La Face na Facebooku">Facebook ↗</a>
+              <a class="rounded-full border border-[#004541]/30 px-4 py-3 hover:bg-primary hover:text-white transition-colors" href="https://www.instagram.com/olalaface/" target="_blank" rel="noopener noreferrer" aria-label="Ola La Face na Instagramie">Instagram ↗</a>
+            </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
   </main>
 
   <!-- =======================================================================
@@ -1459,11 +1470,11 @@
           <li><a class="hover:text-primary transition-colors" href="#dlaczego-joga">Dlaczego joga?</a></li>
           <li><a class="hover:text-primary transition-colors" href="#harmonogram">Harmonogram zajęć</a></li>
           <li><a class="hover:text-primary transition-colors" href="#nauczyciele">Nasi instruktorzy</a></li>
-          <li><a class="hover:text-primary transition-colors" href="#po-sasiedzku">Po sąsiedzku</a></li>
           <li><a class="hover:text-primary transition-colors" href="/wynajem-sali/">Wynajem sali</a></li>
           <li><a class="hover:text-primary transition-colors font-medium text-primary" href="sklep.html">Sklep (koszulki i bluzy)</a></li>
           <li><a class="hover:text-primary transition-colors" href="#regulamin">Zasady & Regulamin</a></li>
           <li><a class="hover:text-primary transition-colors" href="#kontakt">Dojazd i kontakt</a></li>
+          <li><a class="hover:text-primary transition-colors" href="#po-sasiedzku">Po sąsiedzku</a></li>
         </ul>
       </div>
 
