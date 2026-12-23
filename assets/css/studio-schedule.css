@@ -143,14 +143,14 @@
     font-weight: 600;
   }
   .studio-schedule-clock { font-variant-numeric: tabular-nums; }
+  .studio-schedule-hour { grid-row: var(--time-row); }
   .studio-schedule-class {
-    grid-row: var(--time-row);
     grid-template-columns: minmax(0, 1fr) 10px;
     min-height: 46px;
     margin: 3px;
     padding: 6px;
     font-size: 12px;
   }
-  .studio-schedule-time { display: none; }
+  .studio-schedule-time { font-size: 11px; }
   .studio-schedule-empty { text-align: center; }
 }

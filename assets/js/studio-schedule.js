@@ -39,14 +39,18 @@ function scheduleWeeks(rows) {
   return [...weeks.entries()];
 }
 
-function renderDay(day, entries, hours) {
+const hours = Array.from({ length: 14 }, (_, index) =>
+  String(index + 8).padStart(2, "0") + ":00"
+);
+
+function renderDay(day, entries) {
   const card = make("section", "", "studio-schedule-day");
   card.append(make("h4", dayFormat.format(day)));
   if (!entries.length) card.append(make("p", "Bez zajęć", "studio-schedule-empty"));
+  const slots = new Map();
   for (const entry of entries) {
     const link = make("a", "", "studio-schedule-class");
     link.href = bookingUrl;
-    link.style.setProperty("--time-row", hours.indexOf(entry.start.slice(11, 16)) + 2);
     link.setAttribute("aria-label", `Zapisz się na ${entry.title}, ${dayFormat.format(day)}, ${entry.start.slice(11, 16)}`);
     link.append(make("span", entry.start.slice(11, 16), "studio-schedule-time"));
     const details = make("span", "", "studio-schedule-details");
@@ -54,7 +58,15 @@ function renderDay(day, entries, hours) {
     const arrow = make("span", "›", "studio-schedule-arrow");
     arrow.setAttribute("aria-hidden", "true");
     link.append(details, arrow);
-    card.append(link);
+    const hour = Number(entry.start.slice(11, 13));
+    const row = Math.max(0, Math.min(hours.length - 1, hour - 8)) + 2;
+    if (!slots.has(row)) {
+      const slot = make("div", "", "studio-schedule-hour");
+      slot.style.setProperty("--time-row", row);
+      slots.set(row, slot);
+      card.append(slot);
+    }
+    slots.get(row).append(link);
   }
   return card;
 }
@@ -73,14 +85,13 @@ async function loadSchedule() {
   function showWeek() {
     const [monday, entries] = weeks[current];
     range.textContent = rangeFormat.formatRange(monday, monday + weekMs - dayMs);
-    const hours = [...new Set([...entries.values()].flat().map(entry => entry.start.slice(11, 16)))].sort();
     const clock = make("div", "", "studio-schedule-clock");
     clock.append(make("span", "Godzina"));
     for (const hour of hours) clock.append(make("span", hour));
     days.style.setProperty("--schedule-rows", hours.length + 1);
     days.replaceChildren(clock, ...Array.from({ length: 7 }, (_, index) => {
       const day = monday + index * dayMs;
-      return renderDay(day, entries.get(day) ?? [], hours);
+      return renderDay(day, entries.get(day) ?? []);
     }));
     previous.disabled = current === 0;
     next.disabled = current === weeks.length - 1;
