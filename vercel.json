@@ -20,8 +20,8 @@
       "destination": "https://om-shala-grafik.kamilland123.workers.dev/public/zapisy?widok=moje"
     },
     {
-      "source": "/grafik-zasoby/:file",
-      "destination": "https://om-shala-grafik.kamilland123.workers.dev/demo-grafiku/:file"
+      "source": "/grafik-zasoby/:file*",
+      "destination": "https://om-shala-grafik.kamilland123.workers.dev/demo-grafiku/:file*"
     },
     {
       "source": "/api/zapisy/:action",
