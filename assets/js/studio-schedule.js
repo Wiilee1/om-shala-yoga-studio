@@ -86,6 +86,28 @@ function renderClass(day, entry) {
   return link;
 }
 
+function updateCurrentTime() {
+  const column = days.querySelector('[aria-current="date"]');
+  if (!column) return;
+  const now = new Date();
+  const clock = now.toLocaleTimeString("en-GB", {timeZone: "Europe/Warsaw", hour: "2-digit", minute: "2-digit"});
+  const [hour, minute] = clock.split(":").map(Number);
+  const elapsed = (hour - firstHour) * 60 + minute;
+  let marker = column.querySelector(".studio-schedule-now");
+  if (Date.parse(warsawDate.format(now) + "T00:00:00Z") !== today ||
+      elapsed < 0 || elapsed >= quarterCount * 15) {
+    marker?.remove();
+    return;
+  }
+  if (!marker) {
+    marker = make("span", "", "studio-schedule-now");
+    marker.setAttribute("aria-hidden", "true");
+    column.append(marker);
+  }
+  marker.style.gridRow = String(Math.floor(elapsed / 15) + 3);
+  marker.style.setProperty("--minute-offset", (elapsed % 15) * 100 / 15 + "%");
+}
+
 function renderDay(day, entries) {
   const card = make("section", "", "studio-schedule-day");
   const heading = make("h4");
@@ -124,6 +146,7 @@ async function loadSchedule() {
       const day = monday + index * dayMs;
       return renderDay(day, entries.get(day) ?? []);
     }));
+    updateCurrentTime();
     previous.disabled = current === 0;
     next.disabled = current === weeks.length - 1;
   }
@@ -140,6 +163,7 @@ async function loadSchedule() {
     }
   });
   showWeek();
+  setInterval(updateCurrentTime, 30000);
   note.textContent = "Wolne miejsca i zapisy sprawdzisz na Zarezerwuj.pl.";
   schedule.hidden = false;
   navigation.hidden = false;

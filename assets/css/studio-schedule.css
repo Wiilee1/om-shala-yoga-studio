@@ -397,3 +397,27 @@
     padding-inline: 10px;
   }
 }
+
+.studio-schedule-now {
+  display: none;
+}
+@media (min-width: 1024px) {
+  .studio-schedule-now {
+    display: block;
+    grid-column: 1;
+    position: relative;
+    z-index: 2;
+    pointer-events: none;
+  }
+  .studio-schedule-now::before {
+    content: "";
+    position: absolute;
+    inset: var(--minute-offset) 0 auto;
+    border-top: 1px solid #c33c41;
+  }
+}
+@media (max-width: 1023px) {
+  .studio-schedule-day[aria-current="date"] {
+    box-shadow: inset 2px 0 #c33c41;
+  }
+}
