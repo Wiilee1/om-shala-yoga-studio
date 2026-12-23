@@ -1,7 +1,31 @@
 {
   "redirects": [
-    { "source": "/zapisy", "destination": "https://om-shala-grafik.kamilland123.workers.dev/zapisy/", "permanent": false },
-    { "source": "/moje-zapisy", "destination": "https://om-shala-grafik.kamilland123.workers.dev/zapisy/?widok=moje", "permanent": false },
-    { "source": "/panel-kai", "destination": "https://om-shala-grafik.kamilland123.workers.dev/", "permanent": false }
+    {
+      "source": "/panel-kai",
+      "destination": "https://om-shala-grafik.kamilland123.workers.dev/",
+      "permanent": false
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/grafik",
+      "destination": "https://om-shala-grafik.kamilland123.workers.dev/public/zapisy"
+    },
+    {
+      "source": "/zapisy",
+      "destination": "https://om-shala-grafik.kamilland123.workers.dev/public/zapisy"
+    },
+    {
+      "source": "/moje-zapisy",
+      "destination": "https://om-shala-grafik.kamilland123.workers.dev/public/zapisy?widok=moje"
+    },
+    {
+      "source": "/grafik-zasoby/:file",
+      "destination": "https://om-shala-grafik.kamilland123.workers.dev/demo-grafiku/:file"
+    },
+    {
+      "source": "/api/zapisy/:action",
+      "destination": "https://om-shala-grafik.kamilland123.workers.dev/api/zapisy/:action"
+    }
   ]
 }
