@@ -283,6 +283,8 @@
   </script>
   <script defer src="/_vercel/insights/script.js"></script>
 <link rel="stylesheet" href="/assets/css/navigation.css"><script defer src="/assets/js/navigation.js"></script>
+  <link rel="stylesheet" href="assets/css/studio-schedule.css"/>
+  <script defer src="assets/js/studio-schedule.js"></script>
 </head>
 <body class="bg-background font-body-md text-on-surface antialiased min-h-screen flex flex-col selection:bg-primary selection:text-white">
 
@@ -380,6 +382,8 @@
           </span>
         </div>
 
+        <a href="#harmonogram" class="studio-signup">Zapisz się</a>
+
         <!-- Okrągły przycisk ze strzałką w dół (Scroll indicator jak na grafice) -->
         <a href="#dlaczego-joga" aria-label="Przewiń do treści" 
            class="w-11 h-11 sm:w-12 sm:h-12 rounded-full border border-[#004541]/40 flex items-center justify-center text-[#004541] hover:bg-[#004541] hover:text-white transition-all hover:scale-105 duration-300 shadow-xs">
@@ -467,7 +471,7 @@
         <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-6 mb-8 pb-4 border-b border-outline-variant/30">
           <div>
             <div class="inline-flex items-center gap-2 text-secondary font-label-sm text-xs tracking-widest uppercase mb-1">
-              <span class="material-symbols-outlined text-[15px]">event_repeat</span> Grafik tygodniowy sesji
+              <span class="material-symbols-outlined text-[15px]">event_repeat</span> <span id="studio-schedule-caption">Grafik tygodniowy sesji</span>
             </div>
             <h2 class="font-headline-lg text-[28px] sm:text-[36px] lg:text-[40px] font-serif tracking-tight text-primary uppercase">
               Harmonogram Zajęć
@@ -478,12 +482,22 @@
           </div>
 
           <!-- Legenda styli zajęć: Minimalistyczna -->
-          <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-on-surface-variant">
+          <div id="studio-schedule-legend" class="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-on-surface-variant">
             <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-primary"></span> Hatha Joga</span>
             <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-[#c46830]"></span> Joga z Rafałem</span>
           </div>
         </div>
 
+        <div id="studio-schedule" class="studio-schedule" hidden>
+          <div class="studio-schedule-nav">
+            <button type="button" id="studio-schedule-prev" aria-label="Poprzedni tydzień">‹</button>
+            <h3 id="studio-schedule-range" aria-live="polite"></h3>
+            <button type="button" id="studio-schedule-next" aria-label="Następny tydzień">›</button>
+          </div>
+          <div id="studio-schedule-days" class="studio-schedule-days"></div>
+        </div>
+
+        <div id="fallback-schedule">
         <!-- ===============================================================
              DESKTOP / TABLET TIMETABLE: MINIMALISTYCZNY I CZYSTY UKŁAD
              =============================================================== -->
@@ -849,6 +863,8 @@
               </div>
             </div>
           </div>
+
+        </div>
 
         </div>
 
