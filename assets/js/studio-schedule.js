@@ -1,10 +1,12 @@
 const schedule = document.getElementById("studio-schedule");
-const fallback = document.getElementById("fallback-schedule");
+const navigation = document.getElementById("studio-schedule-nav");
 const previous = document.getElementById("studio-schedule-prev");
 const next = document.getElementById("studio-schedule-next");
 const range = document.getElementById("studio-schedule-range");
 const days = document.getElementById("studio-schedule-days");
-const bookingUrl = "https://zarezerwuj.pl/om-shala-joga/";
+const note = document.getElementById("studio-schedule-note");
+const bookingUrl = document.querySelector(".studio-schedule-footer a").href;
+const weekday = new Intl.DateTimeFormat("pl-PL", {weekday: "long", timeZone: "UTC"});
 const dayFormat = new Intl.DateTimeFormat("pl-PL", {
   weekday: "long", day: "numeric", month: "long", timeZone: "UTC"
 });
@@ -13,6 +15,14 @@ const rangeFormat = new Intl.DateTimeFormat("pl-PL", {
 });
 const dayMs = 86400000;
 const weekMs = 7 * dayMs;
+const firstHour = 8;
+const lastHour = 21;
+const hourCount = lastHour - firstHour + 1;
+const quarterCount = hourCount * 4;
+
+// The feed uses Warsaw wall time. Compare calendar dates independently of the visitor's time zone.
+const warsawDate = new Intl.DateTimeFormat("sv-SE", {timeZone: "Europe/Warsaw"});
+const today = Date.parse(warsawDate.format(new Date()) + "T00:00:00Z");
 
 function make(tag, label, cssClass) {
   const element = document.createElement(tag);
@@ -39,35 +49,58 @@ function scheduleWeeks(rows) {
   return [...weeks.entries()];
 }
 
-const hours = Array.from({ length: 14 }, (_, index) =>
-  String(index + 8).padStart(2, "0") + ":00"
-);
+function renderClock() {
+  const clock = make("div", "", "studio-schedule-clock");
+  clock.setAttribute("aria-hidden", "true");
+  clock.append(make("span", "schedule", "material-symbols-outlined"));
+  for (let hour = firstHour; hour <= lastHour; hour++) {
+    clock.append(make("span", String(hour).padStart(2, "0") + ":00"));
+  }
+  return clock;
+}
+
+function renderClass(day, entry) {
+  const link = make("a", "", "studio-schedule-class");
+  link.href = bookingUrl;
+  link.dataset.teacher = entry.teacher;
+  const start = entry.start.slice(11, 16);
+  const [hour, minute] = start.split(":").map(Number);
+  const startMinutes = hour * 60 + minute;
+  const end = new Date(day + (startMinutes + entry.minutes) * 60000).toISOString().slice(11, 16);
+  const time = start + "–" + end;
+  link.setAttribute("aria-label", `Zapisz się · ${entry.title}, ${entry.teacher}, ${dayFormat.format(day)}, ${time}`);
+  link.append(
+    make("span", time, "studio-schedule-time"),
+    make("strong", entry.title),
+    make("small", entry.teacher)
+  );
+
+  // The first row contains the day heading. Reserve separate rows for classes outside the clock.
+  const quarter = Math.floor((startMinutes - firstHour * 60) / 15);
+  if (quarter < 0) link.style.gridRow = "2";
+  else if (quarter >= quarterCount) link.style.gridRow = String(quarterCount + 3);
+  else {
+    const span = Math.min(quarterCount - quarter, Math.ceil(entry.minutes / 15));
+    link.style.gridRow = (quarter + 3) + " / span " + span;
+  }
+  return link;
+}
 
 function renderDay(day, entries) {
   const card = make("section", "", "studio-schedule-day");
-  card.append(make("h4", dayFormat.format(day)));
-  if (!entries.length) card.append(make("p", "Bez zajęć", "studio-schedule-empty"));
-  const slots = new Map();
-  for (const entry of entries) {
-    const link = make("a", "", "studio-schedule-class");
-    link.href = bookingUrl;
-    link.setAttribute("aria-label", `Zapisz się na ${entry.title}, ${dayFormat.format(day)}, ${entry.start.slice(11, 16)}`);
-    link.append(make("span", entry.start.slice(11, 16), "studio-schedule-time"));
-    const details = make("span", "", "studio-schedule-details");
-    details.append(make("strong", entry.title), make("small", `${entry.teacher} · ${entry.minutes} min`));
-    const arrow = make("span", "›", "studio-schedule-arrow");
-    arrow.setAttribute("aria-hidden", "true");
-    link.append(details, arrow);
-    const hour = Number(entry.start.slice(11, 13));
-    const row = Math.max(0, Math.min(hours.length - 1, hour - 8)) + 2;
-    if (!slots.has(row)) {
-      const slot = make("div", "", "studio-schedule-hour");
-      slot.style.setProperty("--time-row", row);
-      slots.set(row, slot);
-      card.append(slot);
-    }
-    slots.get(row).append(link);
+  const heading = make("h4");
+  heading.setAttribute("aria-label", dayFormat.format(day));
+  const date = new Date(day);
+  const number = make("time", String(date.getUTCDate()));
+  number.dateTime = date.toISOString().slice(0, 10);
+  heading.append(make("span", weekday.format(day)), number);
+  if (day === today) card.setAttribute("aria-current", "date");
+  if (day < today) card.classList.add("is-past");
+  card.append(heading);
+  if (!entries.length && day >= today) {
+    card.append(make("p", "Brak terminów", "studio-schedule-empty"));
   }
+  for (const entry of entries) card.append(renderClass(day, entry));
   return card;
 }
 
@@ -84,12 +117,10 @@ async function loadSchedule() {
   let current = 0;
   function showWeek() {
     const [monday, entries] = weeks[current];
-    range.textContent = rangeFormat.formatRange(monday, monday + weekMs - dayMs);
-    const clock = make("div", "", "studio-schedule-clock");
-    clock.append(make("span", "Godzina"));
-    for (const hour of hours) clock.append(make("span", hour));
-    days.style.setProperty("--schedule-rows", hours.length + 1);
-    days.replaceChildren(clock, ...Array.from({ length: 7 }, (_, index) => {
+    range.textContent = rangeFormat.formatRange(monday, monday + weekMs - dayMs)
+      .replace(/ (\d{4})/g, "\u00a0$1");
+    days.style.setProperty("--quarters", quarterCount);
+    days.replaceChildren(renderClock(), ...Array.from({ length: 7 }, (_, index) => {
       const day = monday + index * dayMs;
       return renderDay(day, entries.get(day) ?? []);
     }));
@@ -97,18 +128,23 @@ async function loadSchedule() {
     next.disabled = current === weeks.length - 1;
   }
   previous.addEventListener("click", () => {
-    if (current > 0) { current--; showWeek(); }
+    if (current > 0) {
+      current--;
+      showWeek();
+    }
   });
   next.addEventListener("click", () => {
-    if (current < weeks.length - 1) { current++; showWeek(); }
+    if (current < weeks.length - 1) {
+      current++;
+      showWeek();
+    }
   });
   showWeek();
-  document.getElementById("studio-schedule-caption").textContent = "Najbliższe zajęcia";
-  document.getElementById("studio-schedule-legend").hidden = true;
+  note.textContent = "Wolne miejsca i zapisy sprawdzisz na Zarezerwuj.pl.";
   schedule.hidden = false;
-  fallback.hidden = true;
+  navigation.hidden = false;
 }
 
 loadSchedule().catch(() => {
-  // Gdy terminy są niedostępne, pozostaje tygodniowy plan i link do zapisów.
+  // The direct booking link stays available if the schedule cannot load.
 });
