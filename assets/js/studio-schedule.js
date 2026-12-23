@@ -39,13 +39,14 @@ function scheduleWeeks(rows) {
   return [...weeks.entries()];
 }
 
-function renderDay(day, entries) {
+function renderDay(day, entries, hours) {
   const card = make("section", "", "studio-schedule-day");
   card.append(make("h4", dayFormat.format(day)));
   if (!entries.length) card.append(make("p", "Bez zajęć", "studio-schedule-empty"));
   for (const entry of entries) {
     const link = make("a", "", "studio-schedule-class");
     link.href = bookingUrl;
+    link.style.setProperty("--time-row", hours.indexOf(entry.start.slice(11, 16)) + 2);
     link.setAttribute("aria-label", `Zapisz się na ${entry.title}, ${dayFormat.format(day)}, ${entry.start.slice(11, 16)}`);
     link.append(make("span", entry.start.slice(11, 16), "studio-schedule-time"));
     const details = make("span", "", "studio-schedule-details");
@@ -72,9 +73,14 @@ async function loadSchedule() {
   function showWeek() {
     const [monday, entries] = weeks[current];
     range.textContent = rangeFormat.formatRange(monday, monday + weekMs - dayMs);
-    days.replaceChildren(...Array.from({ length: 7 }, (_, index) => {
+    const hours = [...new Set([...entries.values()].flat().map(entry => entry.start.slice(11, 16)))].sort();
+    const clock = make("div", "", "studio-schedule-clock");
+    clock.append(make("span", "Godzina"));
+    for (const hour of hours) clock.append(make("span", hour));
+    days.style.setProperty("--schedule-rows", hours.length + 1);
+    days.replaceChildren(clock, ...Array.from({ length: 7 }, (_, index) => {
       const day = monday + index * dayMs;
-      return renderDay(day, entries.get(day) ?? []);
+      return renderDay(day, entries.get(day) ?? [], hours);
     }));
     previous.disabled = current === 0;
     next.disabled = current === weeks.length - 1;
