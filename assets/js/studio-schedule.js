@@ -60,19 +60,27 @@ function renderClock() {
 }
 
 function renderClass(day, entry) {
-  const link = make("a", "", "studio-schedule-class");
-  link.href = bookingUrl;
-  link.dataset.teacher = entry.teacher;
+
   const start = entry.start.slice(11, 16);
   const [hour, minute] = start.split(":").map(Number);
   const startMinutes = hour * 60 + minute;
-  const end = new Date(day + (startMinutes + entry.minutes) * 60000).toISOString().slice(11, 16);
+  const endDate = new Date(day + (startMinutes + entry.minutes) * 60000);
+  const localNow = new Date().toLocaleString("sv-SE", {timeZone: "Europe/Warsaw"}).replace(" ", "T");
+  const ended = endDate.toISOString().slice(0, 19) <= localNow;
+  const end = endDate.toISOString().slice(11, 16);
+  const link = make(ended ? "div" : "a", "", "studio-schedule-class");
+  if (ended) link.classList.add("is-ended");
+  else link.href = bookingUrl;
+  link.dataset.teacher = entry.teacher;
   const time = start + "–" + end;
-  link.setAttribute("aria-label", `Zapisz się · ${entry.title}, ${entry.teacher}, ${dayFormat.format(day)}, ${time}`);
+  if (!ended) link.setAttribute("aria-label", `Zapisz się · ${entry.title}, ${entry.teacher}, ${dayFormat.format(day)}, ${time}`);
+  const occupancy = Number.isInteger(entry.reserved) && Number.isInteger(entry.cap)
+    ? entry.reserved + "/" + entry.cap
+    : "";
   link.append(
     make("span", time, "studio-schedule-time"),
     make("strong", entry.title),
-    make("small", entry.teacher)
+    make("small", [entry.teacher, occupancy].filter(Boolean).join(" · "))
   );
 
   // The first row contains the day heading. Reserve separate rows for classes outside the clock.
@@ -136,7 +144,9 @@ async function loadSchedule() {
   const weeks = scheduleWeeks(rows);
   if (!weeks.length) return;
 
-  let current = 0;
+  const currentMonday = today - ((new Date(today).getUTCDay() + 6) % 7) * dayMs;
+  const upcoming = weeks.findIndex(([monday]) => monday >= currentMonday);
+  let current = upcoming < 0 ? weeks.length - 1 : upcoming;
   function showWeek() {
     const [monday, entries] = weeks[current];
     range.textContent = rangeFormat.formatRange(monday, monday + weekMs - dayMs)
@@ -164,7 +174,7 @@ async function loadSchedule() {
   });
   showWeek();
   setInterval(updateCurrentTime, 30000);
-  note.textContent = "Wolne miejsca i zapisy sprawdzisz na Zarezerwuj.pl.";
+  note.textContent = "Obłożenie pokazuje liczbę zapisanych osób i limit miejsc w nowym systemie.";
   schedule.hidden = false;
   navigation.hidden = false;
 }

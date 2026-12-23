@@ -421,3 +421,10 @@
     box-shadow: inset 2px 0 #c33c41;
   }
 }
+
+.studio-schedule-class.is-ended {
+  opacity: .8;
+}
+.studio-schedule-class.is-ended::after {
+  display: none;
+}
