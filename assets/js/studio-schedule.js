@@ -70,7 +70,9 @@ function renderClass(day, entry) {
   const end = endDate.toISOString().slice(11, 16);
   const link = make(ended ? "div" : "a", "", "studio-schedule-class");
   if (ended) link.classList.add("is-ended");
-  else link.href = bookingUrl;
+  else link.href = Number.isSafeInteger(entry.id)
+    ? "https://om-shala-grafik.kamilland123.workers.dev/zapisy/?termin=" + entry.id
+    : bookingUrl;
   link.dataset.teacher = entry.teacher;
   const time = start + "–" + end;
   if (!ended) link.setAttribute("aria-label", `Zapisz się · ${entry.title}, ${entry.teacher}, ${dayFormat.format(day)}, ${time}`);
