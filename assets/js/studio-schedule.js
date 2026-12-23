@@ -42,6 +42,7 @@ function scheduleWeeks(rows) {
 function renderDay(day, entries) {
   const card = make("section", "", "studio-schedule-day");
   card.append(make("h4", dayFormat.format(day)));
+  if (!entries.length) card.append(make("p", "Bez zajęć", "studio-schedule-empty"));
   for (const entry of entries) {
     const link = make("a", "", "studio-schedule-class");
     link.href = bookingUrl;
@@ -71,7 +72,10 @@ async function loadSchedule() {
   function showWeek() {
     const [monday, entries] = weeks[current];
     range.textContent = rangeFormat.formatRange(monday, monday + weekMs - dayMs);
-    days.replaceChildren(...Array.from(entries, ([day, slots]) => renderDay(day, slots)));
+    days.replaceChildren(...Array.from({ length: 7 }, (_, index) => {
+      const day = monday + index * dayMs;
+      return renderDay(day, entries.get(day) ?? []);
+    }));
     previous.disabled = current === 0;
     next.disabled = current === weeks.length - 1;
   }

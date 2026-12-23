@@ -93,3 +93,28 @@
   text-align: right;
   font-size: 20px;
 }
+
+.studio-schedule-empty {
+  padding: 6px;
+  color: #3e5952;
+  font-size: 13px;
+}
+@media (min-width: 1100px) {
+  .studio-schedule-days {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .studio-schedule-day {
+    padding: 8px;
+  }
+  .studio-schedule-class {
+    grid-template-columns: minmax(0, 1fr) 12px;
+    gap: 2px 6px;
+  }
+  .studio-schedule-details {
+    grid-column: 1;
+  }
+  .studio-schedule-arrow {
+    grid-area: 1 / 2 / span 2;
+  }
+}
