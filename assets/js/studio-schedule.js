@@ -71,7 +71,7 @@ function renderClass(day, entry) {
   const link = make(ended ? "div" : "a", "", "studio-schedule-class");
   if (ended) link.classList.add("is-ended");
   else link.href = Number.isSafeInteger(entry.id)
-    ? "https://om-shala-grafik.kamilland123.workers.dev/zapisy/?termin=" + entry.id
+    ? bookingUrl + "?termin=" + entry.id
     : bookingUrl;
   link.dataset.teacher = entry.teacher;
   const time = start + "–" + end;

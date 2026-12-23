@@ -1,0 +1,7 @@
+{
+  "redirects": [
+    { "source": "/zapisy", "destination": "https://om-shala-grafik.kamilland123.workers.dev/zapisy/", "permanent": false },
+    { "source": "/moje-zapisy", "destination": "https://om-shala-grafik.kamilland123.workers.dev/zapisy/?widok=moje", "permanent": false },
+    { "source": "/panel-kai", "destination": "https://om-shala-grafik.kamilland123.workers.dev/", "permanent": false }
+  ]
+}
